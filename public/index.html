@@ -104,6 +104,44 @@
         <textarea id="paste-box" rows="5" placeholder="Anna Weber &lt;anna@kunde.de&gt;, Kunde GmbH&#10;thomas@firma.at"></textarea>
         <button class="btn" id="parse-paste">Parse &amp; add</button>
       </details>
+
+      <details class="finder" id="finder-panel">
+        <summary>Find companies by location <span class="tag-new">beta</span></summary>
+        <p class="muted small">
+          Public business listings from OpenStreetMap — for you to <b>review</b> before adding.
+          Only entries that published a contact email can be emailed. Keep outreach business-to-business,
+          relevant, and honour unsubscribes.
+        </p>
+        <div class="finder-form">
+          <label class="field grow"><span>Location</span>
+            <input id="finder-location" placeholder="e.g. Tunis, Tunisia">
+          </label>
+          <label class="field"><span>Type</span>
+            <select id="finder-category"></select>
+          </label>
+          <label class="switch finder-emailonly">
+            <input type="checkbox" id="finder-email-only" checked>
+            <span class="small">Only with a public email</span>
+          </label>
+          <button class="btn primary" id="finder-search" type="button">Search</button>
+        </div>
+        <div id="finder-status" class="muted small"></div>
+        <div class="table-wrap" id="finder-results-wrap" hidden>
+          <table class="grid" id="finder-table">
+            <thead>
+              <tr>
+                <th class="ck"><input type="checkbox" id="finder-head-check" aria-label="Toggle all"></th>
+                <th>Company</th><th>Email</th><th>Website</th><th>Phone</th><th>Location</th>
+              </tr>
+            </thead>
+            <tbody id="finder-body"></tbody>
+          </table>
+        </div>
+        <div class="row gap" id="finder-actions" hidden>
+          <button class="btn primary" id="finder-add" type="button">Add selected to recipients</button>
+          <span class="muted small" id="finder-summary"></span>
+        </div>
+      </details>
     </section>
 
     <!-- 2 ─ recipients -->

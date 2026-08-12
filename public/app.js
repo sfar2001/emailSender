@@ -537,6 +537,133 @@
     toast(`Added ${plural(added, 'recipient')} from pasted text.`, 'ok');
   });
 
+  /* ── company finder (OpenStreetMap) ─────────────────────────────────────── */
+
+  let finderCategoriesLoaded = false;
+  state.finderResults = [];
+
+  async function loadFinderCategories() {
+    if (finderCategoriesLoaded) return;
+    try {
+      const { categories } = await api('/find-companies/categories');
+      $('#finder-category').innerHTML = categories
+        .map((c) => `<option value="${escapeHtml(c.key)}">${escapeHtml(c.label)}</option>`)
+        .join('');
+      finderCategoriesLoaded = true;
+    } catch {
+      /* leave empty; the server defaults the category anyway */
+    }
+  }
+
+  // Load the type list the first time the panel is expanded.
+  $('#finder-panel').addEventListener('toggle', (event) => {
+    if (event.target.open) loadFinderCategories();
+  });
+
+  $('#finder-search').addEventListener('click', async () => {
+    const location = $('#finder-location').value.trim();
+    if (!location) return toast('Type a location first, e.g. "Tunis, Tunisia".', 'warn');
+    const button = $('#finder-search');
+    button.disabled = true;
+    $('#finder-status').textContent = 'Searching OpenStreetMap…';
+    $('#finder-results-wrap').hidden = true;
+    $('#finder-actions').hidden = true;
+    try {
+      const r = await api('/find-companies', {
+        method: 'POST',
+        body: {
+          location,
+          category: $('#finder-category').value || 'clinic',
+          emailOnly: $('#finder-email-only').checked,
+        },
+      });
+      state.finderResults = r.companies || [];
+      renderFinderResults(r);
+    } catch (err) {
+      $('#finder-status').textContent = '';
+      toast(err.message, 'bad', 9000);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  function renderFinderResults(r) {
+    const rows = state.finderResults;
+    $('#finder-status').innerHTML = rows.length
+      ? `Found <b>${rows.length}</b> in ${escapeHtml(r.place)} · ${r.withEmail} with a public email.`
+      : `Nothing found in ${escapeHtml(r.place)}. Try another type or a broader location.`;
+
+    if (!rows.length) {
+      $('#finder-results-wrap').hidden = true;
+      $('#finder-actions').hidden = true;
+      return;
+    }
+
+    $('#finder-body').innerHTML = rows
+      .map((c, i) => {
+        const hasEmail = Boolean(c.email);
+        // Only linkify real http(s) URLs — never render an untrusted href scheme.
+        const safeSite = /^https?:\/\//i.test(c.website || '') ? c.website : '';
+        const siteCell = safeSite
+          ? `<a href="${escapeHtml(safeSite)}" target="_blank" rel="noopener noreferrer">link</a>`
+          : c.website
+            ? escapeHtml(c.website)
+            : '<span class="muted">—</span>';
+        return `<tr data-i="${i}">
+          <td class="ck"><input type="checkbox" data-finder-check ${hasEmail ? 'checked' : 'disabled'} aria-label="Select ${escapeHtml(c.name)}"></td>
+          <td>${escapeHtml(c.name)}</td>
+          <td class="${hasEmail ? '' : 'no-email'}">${hasEmail ? escapeHtml(c.email) : 'no public email'}</td>
+          <td>${siteCell}</td>
+          <td>${escapeHtml(c.phone || '') || '<span class="muted">—</span>'}</td>
+          <td class="small muted">${escapeHtml(c.address || '')}</td>
+        </tr>`;
+      })
+      .join('');
+
+    $('#finder-results-wrap').hidden = false;
+    $('#finder-actions').hidden = false;
+    updateFinderSummary();
+  }
+
+  function updateFinderSummary() {
+    const checked = $$('#finder-body input[data-finder-check]:checked').length;
+    $('#finder-summary').textContent = checked ? `${checked} selected` : 'tick the companies to add';
+    $('#finder-add').disabled = checked === 0;
+  }
+
+  $('#finder-body').addEventListener('change', (event) => {
+    if (event.target.matches('input[data-finder-check]')) updateFinderSummary();
+  });
+
+  $('#finder-head-check').addEventListener('change', (event) => {
+    $$('#finder-body input[data-finder-check]:not(:disabled)').forEach((cb) => {
+      cb.checked = event.target.checked;
+    });
+    updateFinderSummary();
+  });
+
+  // Only companies with an email are addable; the company name becomes the
+  // client, and you can fill a contact name later in the recipients table.
+  $('#finder-add').addEventListener('click', () => {
+    const picked = [];
+    $$('#finder-body tr').forEach((tr) => {
+      const cb = tr.querySelector('input[data-finder-check]');
+      if (cb && cb.checked && !cb.disabled) {
+        const c = state.finderResults[Number(tr.dataset.i)];
+        if (c && c.email) picked.push({ name: '', email: c.email, client: c.name });
+      }
+    });
+    if (!picked.length) return toast('Tick at least one company that has an email.', 'warn');
+    const added = addRecipients(picked);
+    toast(
+      added
+        ? `Added ${plural(added, 'company', 'companies')} to recipients.`
+        : 'Those are already in your list.',
+      added ? 'ok' : 'warn'
+    );
+    if (added) document.querySelector('#step-recipients').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
   /* ── manual add ────────────────────────────────────────────────────────── */
 
   $('#manual-form').addEventListener('submit', (event) => {

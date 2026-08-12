@@ -8,6 +8,7 @@ const { sendOne, verifyConnection, describeSmtpError, isPermanentFailure } = req
 const { scanBounces, LAST_SCAN_KEY } = require('./bounces');
 const { unknownTokens, resolveContent, PLACEHOLDERS } = require('./template');
 const { createAuthGuard } = require('./ratelimit');
+const { findCompanies, categoryList } = require('./finder');
 
 /**
  * HTTP API. The browser never sees SMTP credentials — it posts recipients and
@@ -488,6 +489,34 @@ function buildRouter() {
 
   router.post('/verify-smtp', requireAuth, async (req, res) => {
     res.json(await verifyConnection());
+  });
+
+  /**
+   * Company finder. Resolves a location + business type into a reviewable list
+   * of real businesses from OpenStreetMap (open data, no scraping). Results are
+   * only ever returned for the operator to vet and add manually — this endpoint
+   * never sends anything.
+   */
+  router.get('/find-companies/categories', requireAuth, (req, res) => {
+    res.json({ categories: categoryList() });
+  });
+
+  router.post('/find-companies', requireAuth, async (req, res, next) => {
+    try {
+      const { location, category, emailOnly } = req.body || {};
+      if (!location || !String(location).trim()) {
+        return res.status(400).json({ error: 'A location is required (e.g. "Tunis, Tunisia").' });
+      }
+      const result = await findCompanies({
+        location: String(location).slice(0, 200),
+        category: String(category || 'clinic'),
+        emailOnly: Boolean(emailOnly),
+      });
+      res.json(result);
+    } catch (err) {
+      if (err.userMessage) return res.status(err.status || 502).json({ error: err.userMessage });
+      next(err);
+    }
   });
 
   return router;

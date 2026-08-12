@@ -280,6 +280,19 @@ details[open] { display: grid; gap: 10px; }
 summary { cursor: pointer; font-size: 0.88rem; font-weight: 500; }
 summary:hover { color: var(--accent); }
 
+/* ── company finder ───────────────────────────────────────────────────────── */
+.finder-form { display: grid; grid-template-columns: 1fr auto auto auto; gap: 10px; align-items: end; }
+@media (max-width: 780px) { .finder-form { grid-template-columns: 1fr; } }
+.finder-emailonly { white-space: nowrap; }
+#finder-table td a { color: var(--accent); text-decoration: none; }
+#finder-table td a:hover { text-decoration: underline; }
+#finder-table td.no-email { color: var(--text-dim); font-style: italic; }
+.tag-new {
+  font-size: 0.62rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  background: var(--brand-grad); color: #fff; padding: 1px 7px; border-radius: 999px;
+  vertical-align: middle; margin-left: 6px;
+}
+
 /* ── tables ─────────────────────────────────────────────────────────────── */
 .table-wrap, .preview-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
 .preview-table-wrap { max-height: 220px; overflow-y: auto; }
