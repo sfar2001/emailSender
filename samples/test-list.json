@@ -1,0 +1,7 @@
+{
+  "recipients": [
+    { "name": "Adam Sfar", "email": "adamsfar123+json1@gmail.com", "client": "Alpha GmbH" },
+    { "name": "Marie Klein", "email": "adamsfar123+json2@gmail.com", "client": "Drei SA" },
+    { "name": "Jonas Fischer", "email": "adamsfar123+json3@gmail.com", "client": "Vier GmbH" }
+  ]
+}

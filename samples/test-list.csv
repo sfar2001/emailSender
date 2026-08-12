@@ -1,0 +1,8 @@
+Kundenliste Q3 2026 - Testdaten
+Vorname;Nachname;E-Mail;Firma
+Adam;Sfar;adamsfar123+test1@gmail.com;Alpha GmbH
+Anna;Weber;adamsfar123+test2@gmail.com;Kunde GmbH
+Thomas;Berg;adamsfar123+test3@gmail.com;Firma AG
+Doppelt;Eintrag;adamsfar123+test1@gmail.com;Kunde GmbH
+Kaputte;Adresse;nicht-gueltig;Bad Data
+Toter;Briefkasten;zzz-diese-adresse-gibt-es-nicht-987654@gmail.com;Ghost Ltd
