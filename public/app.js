@@ -563,25 +563,42 @@
     if (event.target.open) loadFinderCategories();
   });
 
-  // Merge one streamed chunk into the running result set, de-duplicating and
-  // auto-selecting new emailable rows. Indices are append-only, so selection
-  // (a Set of indices) and the current page stay valid as more arrive.
-  function mergeFinderChunk(companies) {
-    let added = 0;
-    for (const c of companies) {
-      const key = `${(c.name || '').toLowerCase()}|${(c.email || '').toLowerCase()}`;
-      if (state.finderSeen.has(key)) continue;
-      state.finderSeen.add(key);
-      const i = state.finderResults.length;
-      state.finderResults.push(c);
-      if (c.email) state.finderSelected.add(i);
-      added += 1;
+  // A progress bar that eases toward ~95% while the map lookup runs, then snaps
+  // to 100% when results arrive. It isn't real progress (the search is one
+  // query), but it keeps the wait feeling alive and the user engaged.
+  let finderTimer = null;
+  let finderPct = 0;
+  function startFinderProgress() {
+    stopFinderProgress();
+    finderPct = 0;
+    $('#finder-progress').hidden = false;
+    $('#finder-bar').style.width = '0%';
+    $('#finder-pct').textContent = '0%';
+    finderTimer = setInterval(() => {
+      finderPct += (95 - finderPct) * 0.06; // ease toward 95, never past it
+      const shown = Math.min(95, Math.round(finderPct));
+      $('#finder-bar').style.width = shown + '%';
+      $('#finder-pct').textContent = shown + '%';
+    }, 300);
+  }
+  function finishFinderProgress() {
+    stopFinderProgress();
+    $('#finder-bar').style.width = '100%';
+    $('#finder-pct').textContent = '100%';
+    setTimeout(() => {
+      $('#finder-progress').hidden = true;
+    }, 600);
+  }
+  function stopFinderProgress() {
+    if (finderTimer) {
+      clearInterval(finderTimer);
+      finderTimer = null;
     }
-    return added;
   }
 
-  // Progressive search: fetch area 0 and show it fast, then append the rest as
-  // they arrive so the table fills while later cities are still loading.
+  // One request: the server sweeps cities until it has up to 40 NEW results,
+  // skipping anything already in your database. Nothing is pre-selected — you
+  // tick what you want (the header box selects the current page only).
   $('#finder-search').addEventListener('click', async () => {
     const location = $('#finder-location').value.trim();
     if (!location) return toast('Type a location first, e.g. "Berlin, Germany".', 'warn');
@@ -591,50 +608,39 @@
 
     button.disabled = true;
     state.finderResults = [];
-    state.finderSelected = new Set();
-    state.finderSeen = new Set();
+    state.finderSelected = new Set(); // manual selection only — start empty
     state.finderPage = 0;
     $('#finder-body').innerHTML = '';
     $('#finder-results-wrap').hidden = true;
     $('#finder-pager').hidden = true;
     $('#finder-actions').hidden = true;
     $('#finder-status').textContent = 'Searching OpenStreetMap…';
+    startFinderProgress();
 
     try {
-      let part = 0;
-      let parts = 1;
-      let place = location;
-      do {
-        let r;
-        try {
-          r = await api('/find-companies', { method: 'POST', body: { location, category, emailOnly, part } });
-        } catch (err) {
-          if (part === 0) throw err; // first chunk failed — nothing to show
-          break; // a later chunk failed — keep what we already have
-        }
-        parts = r.parts || 1;
-        place = r.place || place;
-        mergeFinderChunk(r.companies || []);
-
-        if (state.finderResults.length && $('#finder-results-wrap').hidden) {
-          $('#finder-results-wrap').hidden = false;
-          $('#finder-actions').hidden = false;
-        }
-        const more = part < parts - 1;
-        $('#finder-status').innerHTML =
-          `Found <b>${state.finderResults.length}</b> in ${escapeHtml(place)}` +
-          (more ? ` · loading more… (area ${part + 1} of ${parts})` : ' · done.');
-        renderFinderPage();
-        part += 1;
-      } while (part < parts);
+      const r = await api('/find-companies', { method: 'POST', body: { location, category, emailOnly } });
+      state.finderResults = r.companies || [];
+      const place = r.place || location;
 
       if (!state.finderResults.length) {
-        $('#finder-status').innerHTML = `Nothing found in ${escapeHtml(place)}. Try another type or location.`;
+        $('#finder-status').innerHTML = r.skipped
+          ? `No new results in ${escapeHtml(place)} — ${r.skipped} already in your database.`
+          : `Nothing found in ${escapeHtml(place)}. Try another type or location.`;
+        return;
       }
+
+      $('#finder-status').innerHTML =
+        `Found <b>${state.finderResults.length}</b> new in ${escapeHtml(place)}` +
+        (r.skipped ? ` · skipped ${r.skipped} already in your database` : '') +
+        '. Tick the ones you want, then add them.';
+      $('#finder-results-wrap').hidden = false;
+      $('#finder-actions').hidden = false;
+      renderFinderPage();
     } catch (err) {
       $('#finder-status').textContent = '';
       toast(err.message, 'bad', 9000);
     } finally {
+      finishFinderProgress();
       button.disabled = false;
     }
   });

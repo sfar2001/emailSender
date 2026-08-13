@@ -297,6 +297,9 @@ summary:hover { color: var(--accent); }
   padding: 8px 0;
 }
 .finder-pager .small { font-variant-numeric: tabular-nums; }
+.finder-progress { display: flex; align-items: center; gap: 10px; padding: 4px 0 2px; }
+.finder-progress .progress { flex: 1; }
+.finder-progress .small { font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
 
 /* ── tables ─────────────────────────────────────────────────────────────── */
 .table-wrap, .preview-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
