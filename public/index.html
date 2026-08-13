@@ -290,17 +290,16 @@
         <input id="subject" data-i18n-ph="msg.subject_ph" placeholder="Your update, {{first_name}}">
       </label>
 
-      <label class="field"><span data-i18n="msg.body">Body</span>
-        <textarea id="body" rows="12" placeholder="Hello {{first_name}},&#10;&#10;a short note about {{client}}.&#10;&#10;Kind regards"></textarea>
-      </label>
-
-      <label class="switch">
-        <input type="checkbox" id="is-html">
-        <span><span data-i18n="msg.is_html">My body is already HTML</span> <em class="muted" data-i18n="msg.is_html_note">(off = plain text, formatted automatically)</em></span>
-      </label>
+      <label class="field" style="gap:6px"><span data-i18n="msg.body">Message</span></label>
+      <div id="body-editor" class="mail-canvas" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Email body"></div>
+      <p class="muted small" data-i18n="msg.canvas_hint" style="margin-top:8px">Type directly — {{client}} and {{first_name}} are filled in for each recipient automatically.</p>
+      <textarea id="body" hidden></textarea>
+      <input type="checkbox" id="is-html" hidden>
       </div><!-- /template-mode -->
 
-      <div class="preview-block">
+      <p class="warn" id="template-warnings" hidden></p>
+
+      <div class="preview-block" id="preview-block" hidden>
         <div class="row gap between">
           <h3 data-i18n="preview.h">Preview</h3>
           <label class="field inline" id="preview-for-wrap"><span data-i18n="preview.as_seen">as seen by</span><select id="preview-for"></select></label>
@@ -313,7 +312,6 @@
           </div>
           <iframe id="pv-body" class="mail-body" sandbox="" title="Message preview"></iframe>
         </div>
-        <p class="warn" id="template-warnings" hidden></p>
       </div>
     </section>
 

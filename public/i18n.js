@@ -182,8 +182,9 @@
       'tpl.label': 'Template',
       'tpl.choose': 'Choose a template…',
       'tpl.insert_sig': 'Insert signature',
-      'toast.tpl_loaded': 'Template loaded — edit the [bracketed] parts, then check the preview.',
+      'toast.tpl_loaded': 'Template loaded — edit the [bracketed] parts directly in the message.',
       'toast.sig_inserted': 'Signature inserted.',
+      'msg.canvas_hint': 'Type directly — {{client}} and {{first_name}} are filled in for each recipient automatically.',
     },
 
     de: {
@@ -356,8 +357,9 @@
       'tpl.label': 'Vorlage',
       'tpl.choose': 'Vorlage wählen…',
       'tpl.insert_sig': 'Signatur einfügen',
-      'toast.tpl_loaded': 'Vorlage geladen — die [Klammer-Felder] anpassen, dann die Vorschau prüfen.',
+      'toast.tpl_loaded': 'Vorlage geladen — die [Klammer-Felder] direkt in der Nachricht anpassen.',
       'toast.sig_inserted': 'Signatur eingefügt.',
+      'msg.canvas_hint': 'Direkt tippen — {{client}} und {{first_name}} werden für jeden Empfänger automatisch eingesetzt.',
     },
   };
 

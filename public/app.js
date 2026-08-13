@@ -1003,34 +1003,81 @@
   const indSubject = $('#ind-subject');
   const indBody = $('#ind-body');
 
+  const bodyEditor = $('#body-editor');
+
+  // Put HTML into the editable email canvas and mirror it to the hidden #body
+  // field the send pipeline reads. Body is always HTML now (the canvas is rich).
+  function loadCanvas(html) {
+    bodyEditor.innerHTML = html || '';
+    bodyInput.value = bodyEditor.innerHTML;
+    $('#is-html').checked = true;
+  }
+
+  function insertIntoInput(el, text) {
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? start;
+    el.value = el.value.slice(0, start) + text + el.value.slice(end);
+    el.focus();
+    el.setSelectionRange(start + text.length, start + text.length);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function insertIntoEditable(el, text) {
+    el.focus();
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount && el.contains(sel.anchorNode)) {
+      const range = sel.getRangeAt(0);
+      range.deleteContents();
+      const node = document.createTextNode(text);
+      range.insertNode(node);
+      range.setStartAfter(node);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } else {
+      el.appendChild(document.createTextNode(text));
+    }
+    bodyInput.value = el.innerHTML;
+    computeWarnings();
+    renderSendSummary();
+    saveDraft();
+  }
+
+  // Placeholder chips insert into the last-focused field, else the current
+  // editor: the WYSIWYG canvas in template mode, the textarea in individual mode.
   $$('.chip-btn').forEach((button) =>
     button.addEventListener('click', () => {
-      // Insert into whichever field was focused last, defaulting to the body of
-      // whichever editor the current mode is showing.
-      const fallback = state.mode === 'individual' ? indBody : bodyInput;
-      const target = state.lastFocused && state.lastFocused.isConnected ? state.lastFocused : fallback;
       const token = `{{${button.dataset.token}}}`;
-      const start = target.selectionStart ?? target.value.length;
-      const end = target.selectionEnd ?? start;
-      target.value = target.value.slice(0, start) + token + target.value.slice(end);
-      target.focus();
-      target.setSelectionRange(start + token.length, start + token.length);
-      target.dispatchEvent(new Event('input', { bubbles: true }));
+      const lf = state.lastFocused;
+      if (lf === subjectInput || lf === indSubject || lf === indBody) insertIntoInput(lf, token);
+      else if (state.mode === 'individual') insertIntoInput(indBody, token);
+      else insertIntoEditable(bodyEditor, token);
     })
   );
 
-  [subjectInput, bodyInput, indSubject, indBody].forEach((node) =>
+  [subjectInput, indSubject, indBody].forEach((node) =>
     node.addEventListener('focus', () => {
       state.lastFocused = node;
     })
   );
-  [subjectInput, bodyInput, $('#is-html')].forEach((node) =>
-    node.addEventListener('input', () => {
-      renderPreview();
-      saveDraft();
-    })
-  );
-  $('#is-html').addEventListener('change', renderPreview);
+  bodyEditor.addEventListener('focus', () => {
+    state.lastFocused = bodyEditor;
+  });
+
+  // Typing in the canvas is the source of truth for the HTML body.
+  bodyEditor.addEventListener('input', () => {
+    bodyInput.value = bodyEditor.innerHTML;
+    computeWarnings();
+    renderSendSummary();
+    saveDraft();
+  });
+
+  subjectInput.addEventListener('input', () => {
+    computeWarnings();
+    renderPreview();
+    renderSendSummary();
+    saveDraft();
+  });
   $('#preview-for').addEventListener('change', renderPreview);
 
   /* ── mode switching ────────────────────────────────────────────────────── */
@@ -1048,11 +1095,17 @@
     const individual = state.mode === 'individual';
     $('#template-mode').hidden = individual;
     $('#individual-mode').hidden = !individual;
-    // In individual mode the preview always follows the person being edited,
-    // so a separate "as seen by" picker would just contradict it.
+    // Template mode edits inside the big canvas itself, so the separate preview
+    // block is only needed for the read-only per-recipient view in individual mode.
+    $('#preview-block').hidden = !individual;
     $('#preview-for-wrap').hidden = individual;
-    if (individual) renderIndividual();
-    renderPreview();
+    if (individual) {
+      renderIndividual();
+      renderPreview();
+    } else {
+      loadCanvas(bodyInput.value); // fill the canvas from the current body
+    }
+    computeWarnings();
     renderSendSummary();
   }
 
@@ -1274,6 +1327,14 @@
   }
 
   function renderPreview() {
+    // Template mode edits directly in the WYSIWYG canvas, so there is nothing to
+    // re-render here — just refresh the warnings/summary. The read-only iframe
+    // preview is only used in individual mode.
+    if (state.mode !== 'individual') {
+      computeWarnings();
+      renderSendSummary();
+      return;
+    }
     const { recipient, subject: rawSubject, body: rawBody, isHtml } = activeContent();
     const subject = render(rawSubject, recipient) || '(no subject)';
     const bodyRendered = render(rawBody, recipient);
@@ -1282,7 +1343,14 @@
     $('#pv-to').textContent = recipient.name ? `${recipient.name} <${recipient.email}>` : recipient.email;
     // Sandboxed iframe: the preview cannot run scripts or touch this page.
     $('#pv-body').srcdoc = isHtml ? bodyRendered : textToHtml(bodyRendered);
+    computeWarnings();
+    renderSendSummary();
+  }
 
+  // Placeholder / missing-field warnings, shown in both modes (the warnings
+  // element sits at card level, above the preview block).
+  function computeWarnings() {
+    const { recipient, subject: rawSubject, body: rawBody } = activeContent();
     const combined = `${rawSubject}\n${rawBody}`;
     const warnings = [];
 
@@ -1323,7 +1391,6 @@
 
     $('#template-warnings').innerHTML = warnings.join('<br>');
     $('#template-warnings').hidden = warnings.length === 0;
-    renderSendSummary();
   }
 
   /* ── draft persistence ─────────────────────────────────────────────────── */
@@ -1783,8 +1850,7 @@
       if (!tp) return;
       const lang = window.I18N ? window.I18N.lang : 'de';
       subjectInput.value = tp.subject[lang] || tp.subject.de;
-      bodyInput.value = tp.body;
-      $('#is-html').checked = true;
+      loadCanvas(tp.body); // fills the editable canvas + hidden mirror
       renderPreview();
       saveDraft();
       toast(t('toast.tpl_loaded'), 'ok', 6000);
@@ -1792,8 +1858,10 @@
 
     $('#insert-sig').addEventListener('click', () => {
       const sig = window.EMAIL_SIGNATURE || '';
-      bodyInput.value = (bodyInput.value.trim() ? bodyInput.value.trimEnd() + '\n\n' : '') + sig;
-      $('#is-html').checked = true;
+      const current = $('#body-editor').innerHTML;
+      const hasText = $('#body-editor').textContent.trim().length > 0;
+      loadCanvas((hasText ? current + '<br>' : '') + sig);
+      $('#body-editor').focus();
       renderPreview();
       saveDraft();
       toast(t('toast.sig_inserted'), 'ok');
