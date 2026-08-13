@@ -400,6 +400,21 @@ function buildRouter() {
         return results;
       });
 
+      // Auto-save everyone we actually sent to as a contact (bumping their send
+      // count), so the leads list stays current even for imported/manual lists.
+      try {
+        const sent = outcome
+          .filter((r) => r.status === STATUS.SENT)
+          .map((r) => {
+            const m = messages.find((x) => x.id === r.id) || {};
+            return { email: m.email, name: m.name, client: m.client };
+          })
+          .filter((c) => c.email);
+        if (sent.length) await store.upsertContacts(sent, { sent: true });
+      } catch (e) {
+        console.error('[contacts] auto-save after send failed:', e.message);
+      }
+
       const fresh = await store.getCampaign(campaign.id);
       const usedInWindow = await store.countSentSince(quotaWindowStart());
       res.json({
@@ -516,6 +531,39 @@ function buildRouter() {
       res.json(result);
     } catch (err) {
       if (err.userMessage) return res.status(err.status || 502).json({ error: err.userMessage });
+      next(err);
+    }
+  });
+
+  /**
+   * Save contacts (leads) to the database — name, email, client, category,
+   * location. Called when finder results are added to recipients, so they
+   * persist and are skipped in future searches even before anything is sent.
+   */
+  router.post('/contacts', requireAuth, async (req, res, next) => {
+    try {
+      const input = Array.isArray((req.body || {}).contacts) ? req.body.contacts : [];
+      if (!input.length) return res.status(400).json({ error: 'No contacts supplied.' });
+      if (input.length > config.limits.maxRecipientsPerCampaign) {
+        return res.status(400).json({ error: 'Too many contacts in one request.' });
+      }
+      const clean = [];
+      for (const c of input) {
+        const email = String((c && c.email) || '').trim();
+        if (!isValidEmail(email)) continue;
+        clean.push({
+          email,
+          name: String((c && c.name) || '').trim(),
+          client: String((c && c.client) || '').trim(),
+          category: String((c && c.category) || '').trim(),
+          location: String((c && c.location) || '').trim(),
+        });
+      }
+      if (!clean.length) return res.status(400).json({ error: 'No valid contacts to save.' });
+      const store = await getStore();
+      const r = await store.upsertContacts(clean);
+      res.json({ saved: clean.length, added: r.added });
+    } catch (err) {
       next(err);
     }
   });

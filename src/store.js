@@ -58,7 +58,7 @@ class FileStore {
   constructor(dir) {
     this.dir = path.resolve(dir);
     this.file = path.join(this.dir, 'db.json');
-    this.data = { campaigns: [], messages: [], meta: {} };
+    this.data = { campaigns: [], messages: [], contacts: [], meta: {} };
     // Serialises writes so two concurrent requests cannot interleave and
     // truncate the file.
     this._writeChain = Promise.resolve();
@@ -77,6 +77,7 @@ class FileStore {
       this.data = {
         campaigns: Array.isArray(parsed.campaigns) ? parsed.campaigns : [],
         messages: Array.isArray(parsed.messages) ? parsed.messages : [],
+        contacts: Array.isArray(parsed.contacts) ? parsed.contacts : [],
         meta: parsed.meta && typeof parsed.meta === 'object' ? parsed.meta : {},
       };
     } catch (err) {
@@ -180,6 +181,59 @@ class FileStore {
       }
     }
     return set;
+  }
+
+  /** Every address already in the database — sent messages AND saved contacts. */
+  async getAllKnownEmails() {
+    const set = new Set();
+    for (const m of this.data.messages) if (m.email) set.add(String(m.email).toLowerCase());
+    for (const c of this.data.contacts) if (c.email) set.add(String(c.email).toLowerCase());
+    return set;
+  }
+
+  /**
+   * Insert or update contacts (the saved leads list). Non-empty fields
+   * overwrite; blanks leave the stored value alone. With { sent: true } it also
+   * bumps the send counter and timestamp.
+   */
+  async upsertContacts(list, opts = {}) {
+    const byEmail = new Map(this.data.contacts.map((c) => [c.email.toLowerCase(), c]));
+    let added = 0;
+    for (const r of list) {
+      const email = String((r && r.email) || '').trim();
+      if (!email) continue;
+      const key = email.toLowerCase();
+      let c = byEmail.get(key);
+      if (!c) {
+        c = {
+          id: newId('con'),
+          email,
+          name: '',
+          client: '',
+          category: '',
+          location: '',
+          created_at: nowIso(),
+          updated_at: nowIso(),
+          times_sent: 0,
+          last_sent_at: null,
+        };
+        this.data.contacts.push(c);
+        byEmail.set(key, c);
+        added += 1;
+      }
+      if (r.name) c.name = String(r.name).slice(0, 200);
+      if (r.client) c.client = String(r.client).slice(0, 200);
+      if (r.category) c.category = String(r.category).slice(0, 60);
+      if (r.location) c.location = String(r.location).slice(0, 200);
+      c.updated_at = nowIso();
+      if (opts.sent) {
+        c.times_sent = (c.times_sent || 0) + 1;
+        c.last_sent_at = nowIso();
+      }
+    }
+    await this._flush();
+    this._dirty = false;
+    return { added, total: this.data.contacts.length };
   }
 
   async updateMessage(id, patch, opts = {}) {
@@ -301,6 +355,17 @@ class PostgresStore {
       CREATE TABLE IF NOT EXISTS meta (
         key   TEXT PRIMARY KEY,
         value JSONB
+      );
+      CREATE TABLE IF NOT EXISTS contacts (
+        email        TEXT PRIMARY KEY,
+        name         TEXT DEFAULT '',
+        client       TEXT DEFAULT '',
+        category     TEXT DEFAULT '',
+        location     TEXT DEFAULT '',
+        created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+        times_sent   INTEGER NOT NULL DEFAULT 0,
+        last_sent_at TIMESTAMPTZ
       );
       CREATE INDEX IF NOT EXISTS messages_campaign_idx ON messages(campaign_id);
       CREATE INDEX IF NOT EXISTS messages_provider_idx ON messages(provider_message_id);
@@ -430,6 +495,55 @@ class PostgresStore {
       "SELECT DISTINCT lower(email) AS email FROM messages WHERE status = 'bounced' OR bounce_type = 'permanent'"
     );
     return new Set(rows.map((r) => r.email));
+  }
+
+  async getAllKnownEmails() {
+    const { rows } = await this.pool.query(
+      'SELECT lower(email) AS email FROM messages UNION SELECT lower(email) AS email FROM contacts'
+    );
+    return new Set(rows.map((r) => r.email));
+  }
+
+  async upsertContacts(list, opts = {}) {
+    if (!list || !list.length) return { added: 0 };
+    const sentInc = opts.sent ? 1 : 0;
+    const sentAt = opts.sent ? new Date().toISOString() : null;
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const r of list) {
+        const email = String((r && r.email) || '').trim().toLowerCase();
+        if (!email) continue;
+        await client.query(
+          `INSERT INTO contacts (email, name, client, category, location, times_sent, last_sent_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)
+           ON CONFLICT (email) DO UPDATE SET
+             name       = COALESCE(NULLIF(EXCLUDED.name, ''), contacts.name),
+             client     = COALESCE(NULLIF(EXCLUDED.client, ''), contacts.client),
+             category   = COALESCE(NULLIF(EXCLUDED.category, ''), contacts.category),
+             location   = COALESCE(NULLIF(EXCLUDED.location, ''), contacts.location),
+             updated_at = now(),
+             times_sent = contacts.times_sent + $6,
+             last_sent_at = COALESCE($7, contacts.last_sent_at)`,
+          [
+            email,
+            String((r && r.name) || '').slice(0, 200),
+            String((r && r.client) || '').slice(0, 200),
+            String((r && r.category) || '').slice(0, 60),
+            String((r && r.location) || '').slice(0, 200),
+            sentInc,
+            sentAt,
+          ]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+    return { ok: true };
   }
 
   async findMessageByProviderId(providerMessageId) {

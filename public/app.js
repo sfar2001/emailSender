@@ -721,21 +721,40 @@
     renderFinderPage();
   });
 
-  // Adds every selected row across all pages; the company name becomes the
-  // client, and you can fill a contact name later in the recipients table.
-  $('#finder-add').addEventListener('click', () => {
+  // Adds every selected row across all pages to recipients AND saves them to
+  // the database (with category + location) so they persist as leads and are
+  // skipped in future searches. The company name becomes the client.
+  $('#finder-add').addEventListener('click', async () => {
+    const category = $('#finder-category').value || '';
+    const location = $('#finder-location').value.trim();
     const picked = [];
+    const contacts = [];
     for (const i of state.finderSelected) {
       const c = state.finderResults[i];
-      if (c && c.email) picked.push({ name: '', email: c.email, client: c.name });
+      if (c && c.email) {
+        picked.push({ name: '', email: c.email, client: c.name });
+        contacts.push({ email: c.email, name: '', client: c.name, category, location });
+      }
     }
     if (!picked.length) return toast('Tick at least one company that has an email.', 'warn');
+
     const added = addRecipients(picked);
+
+    let saved = false;
+    try {
+      await api('/contacts', { method: 'POST', body: { contacts } });
+      saved = true;
+    } catch {
+      /* saving is best-effort; the recipients were still added locally */
+    }
+
     toast(
       added
-        ? `Added ${plural(added, 'company', 'companies')} to recipients.`
-        : 'Those are already in your list.',
-      added ? 'ok' : 'warn'
+        ? `Added ${plural(added, 'company', 'companies')} to recipients${saved ? ' · saved to your database' : ''}.`
+        : saved
+          ? 'Already in recipients — contacts saved to your database.'
+          : 'Those are already in your list.',
+      added || saved ? 'ok' : 'warn'
     );
     if (added) document.querySelector('#step-recipients').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });

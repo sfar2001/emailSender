@@ -190,65 +190,84 @@ function composeAddress(t) {
 }
 
 /**
- * Search ONE area (chunk) of a place, so results can stream in progressively.
- * The caller starts at part 0, reads `parts` from the response, then requests
- * parts 1..parts-1 and appends. A single city is just one part.
+ * Find up to `limit` NEW businesses for a place. Sweeps areas (Germany's metros,
+ * or a single city/region) one at a time and STOPS as soon as `limit` fresh
+ * results are collected — so a rich category returns fast after just one city.
  *
- * @param {{location:string, category:string, emailOnly:boolean, part:number}} opts
- * @returns {Promise<{place:string, part:number, parts:number, total:number, withEmail:number, companies:Array}>}
+ * `exclude` is a Set of lowercased emails already in the database; matches are
+ * skipped so the results are always ones you don't already have.
+ *
+ * @param {{location:string, category:string, emailOnly:boolean, limit:number, exclude:Set<string>}} opts
+ * @returns {Promise<{place:string, total:number, withEmail:number, skipped:number, companies:Array}>}
  */
-async function findCompanies({ location, category, emailOnly, part = 0 }) {
+async function findCompanies({ location, category, emailOnly = true, limit = 40, exclude }) {
   const cat = CATEGORIES[category] || CATEGORIES.clinic;
+  const skip = exclude instanceof Set ? exclude : new Set();
   const geo = await geocodeCached(location);
-
   const areas = areasFor(geo);
-  const parts = areas.length;
-  const idx = Math.min(Math.max(Number(part) || 0, 0), parts - 1);
-  const area = areas[idx];
 
-  // Push the email-existence test into the query when only emailable businesses
-  // are wanted — far fewer rows, far faster. `email` and `contact:email` are
-  // distinct OSM keys, so each needs its own pass.
-  const filters = [];
-  for (const f of cat.filters) {
-    if (emailOnly) {
-      filters.push(`nwr${f}["email"]${area.scope};`);
-      filters.push(`nwr${f}["contact:email"]${area.scope};`);
-    } else {
-      filters.push(`nwr${f}${area.scope};`);
-    }
-  }
-  const body = `[out:json][timeout:25];${area.prelude}(${filters.join('')});out center tags 200;`;
-
-  const data = await runOverpass(body);
   const seen = new Set();
   const companies = [];
+  let skipped = 0;
 
-  for (const el of data.elements || []) {
-    const t = el.tags || {};
-    const name = pickTag(t, 'name', 'name:en', 'official_name', 'operator');
-    if (!name) continue; // an unnamed node is useless as a contact
+  for (const area of areas) {
+    if (companies.length >= limit) break; // enough — don't query more cities
 
-    const email = pickTag(t, 'email', 'contact:email');
-    const key = `${name.toLowerCase()}|${email.toLowerCase()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const filters = [];
+    for (const f of cat.filters) {
+      if (emailOnly) {
+        filters.push(`nwr${f}["email"]${area.scope};`);
+        filters.push(`nwr${f}["contact:email"]${area.scope};`);
+      } else {
+        filters.push(`nwr${f}${area.scope};`);
+      }
+    }
+    const body = `[out:json][timeout:25];${area.prelude}(${filters.join('')});out center tags 200;`;
 
-    companies.push({
-      name,
-      email,
-      website: pickTag(t, 'website', 'contact:website', 'url'),
-      phone: pickTag(t, 'phone', 'contact:phone'),
-      address: composeAddress(t),
-      category,
-    });
+    let data;
+    try {
+      data = await runOverpass(body);
+    } catch (err) {
+      if (companies.length) break; // keep what we have; a later city just failed
+      throw err; // nothing collected yet — surface the error
+    }
+
+    for (const el of data.elements || []) {
+      const t = el.tags || {};
+      const name = pickTag(t, 'name', 'name:en', 'official_name', 'operator');
+      if (!name) continue; // an unnamed node is useless as a contact
+
+      const email = pickTag(t, 'email', 'contact:email');
+      const key = `${name.toLowerCase()}|${email.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      if (emailOnly && !email) continue;
+      // Skip anything already in the database — you only want new contacts.
+      if (email && skip.has(email.toLowerCase())) {
+        skipped += 1;
+        continue;
+      }
+
+      companies.push({
+        name,
+        email,
+        website: pickTag(t, 'website', 'contact:website', 'url'),
+        phone: pickTag(t, 'phone', 'contact:phone'),
+        address: composeAddress(t),
+        category,
+      });
+      if (companies.length >= limit) break;
+    }
   }
 
-  companies.sort((a, b) => (b.email ? 1 : 0) - (a.email ? 1 : 0)); // emailed ones first
-  const withEmail = companies.filter((c) => c.email).length;
-  const filtered = emailOnly ? companies.filter((c) => c.email) : companies;
-
-  return { place: geo.displayName, part: idx, parts, total: companies.length, withEmail, companies: filtered };
+  return {
+    place: geo.displayName,
+    total: companies.length,
+    withEmail: companies.filter((c) => c.email).length,
+    skipped,
+    companies,
+  };
 }
 
 module.exports = { findCompanies, categoryList, CATEGORIES };
