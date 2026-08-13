@@ -32,25 +32,47 @@ const USER_AGENT = 'EmailSender/1.0 (personal company finder)';
 
 // Business type -> the OSM tag filters that capture it. Kept small and
 // practical; each key becomes one entry in the UI dropdown.
+// Each category maps to the OSM tag filters that capture it, plus English and
+// German labels (the UI shows one based on the chosen language).
 const CATEGORIES = {
-  clinic: {
-    label: 'Clinics & doctors',
-    filters: ['["amenity"="clinic"]', '["healthcare"="clinic"]', '["amenity"="doctors"]'],
-  },
-  hospital: { label: 'Hospitals', filters: ['["amenity"="hospital"]'] },
-  pharmacy: { label: 'Pharmacies', filters: ['["amenity"="pharmacy"]'] },
-  dentist: { label: 'Dentists', filters: ['["amenity"="dentist"]', '["healthcare"="dentist"]'] },
+  kindergarten: { en: 'Kindergartens', de: 'Kindergärten', filters: ['["amenity"="kindergarten"]'] },
+  school: { en: 'Schools', de: 'Schulen', filters: ['["amenity"="school"]'] },
   university: {
-    label: 'Universities & colleges',
+    en: 'Universities & colleges',
+    de: 'Universitäten & Hochschulen',
     filters: ['["amenity"="university"]', '["amenity"="college"]'],
   },
-  school: { label: 'Schools', filters: ['["amenity"="school"]'] },
-  company: { label: 'Companies / offices', filters: ['["office"]'] },
-  veterinary: { label: 'Veterinary', filters: ['["amenity"="veterinary"]'] },
+  office: { en: 'Offices', de: 'Büros', filters: ['["office"]'] },
+  industrial: {
+    en: 'Industry & trades',
+    de: 'Industrie & Gewerbe',
+    filters: ['["man_made"="works"]', '["craft"]', '["office"="company"]'],
+  },
+  shop: { en: 'Shops & retail', de: 'Geschäfte & Verkaufsflächen', filters: ['["shop"]'] },
+  hairdresser: { en: 'Hairdressers', de: 'Friseure', filters: ['["shop"="hairdresser"]'] },
+  beauty: {
+    en: 'Beauty & cosmetics studios',
+    de: 'Kosmetikstudios',
+    filters: ['["shop"="beauty"]', '["shop"="cosmetics"]'],
+  },
+  restaurant: {
+    en: 'Restaurants & eateries',
+    de: 'Restaurants & Gaststätten',
+    filters: ['["amenity"="restaurant"]', '["amenity"="cafe"]', '["amenity"="pub"]', '["amenity"="bar"]'],
+  },
+  clinic: {
+    en: 'Clinics & doctors',
+    de: 'Kliniken & Ärzte',
+    filters: ['["amenity"="clinic"]', '["healthcare"="clinic"]', '["amenity"="doctors"]'],
+  },
+  dentist: { en: 'Dentists', de: 'Zahnärzte', filters: ['["amenity"="dentist"]', '["healthcare"="dentist"]'] },
+  pharmacy: { en: 'Pharmacies', de: 'Apotheken', filters: ['["amenity"="pharmacy"]'] },
+  hospital: { en: 'Hospitals', de: 'Krankenhäuser', filters: ['["amenity"="hospital"]'] },
+  veterinary: { en: 'Veterinary', de: 'Tierärzte', filters: ['["amenity"="veterinary"]'] },
 };
 
 function categoryList() {
-  return Object.entries(CATEGORIES).map(([key, v]) => ({ key, label: v.label }));
+  return Object.entries(CATEGORIES).map(([key, v]) => ({ key, en: v.en, de: v.de }));
 }
 
 // Germany's OSM relation id, and bounding boxes [south, west, north, east] for

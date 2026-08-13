@@ -1,5 +1,7 @@
 node_modules/
 .env
+SECURITY-CREDENTIALS.pdf
+*-CREDENTIALS.pdf
 .env.local
 .env.*.local
 data/

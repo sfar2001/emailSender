@@ -545,17 +545,29 @@
   state.finderSelected = new Set(); // indices selected, tracked across pages
   state.finderPage = 0;
 
+  let finderCategories = [];
   async function loadFinderCategories() {
     if (finderCategoriesLoaded) return;
     try {
       const { categories } = await api('/find-companies/categories');
-      $('#finder-category').innerHTML = categories
-        .map((c) => `<option value="${escapeHtml(c.key)}">${escapeHtml(c.label)}</option>`)
-        .join('');
+      finderCategories = categories || [];
+      renderFinderCategoryOptions();
       finderCategoriesLoaded = true;
     } catch {
       /* leave empty; the server defaults the category anyway */
     }
+  }
+
+  // Category labels are localised; re-render them when the language changes.
+  function renderFinderCategoryOptions() {
+    if (!finderCategories.length) return;
+    const lang = window.I18N ? window.I18N.lang : 'de';
+    const sel = $('#finder-category');
+    const prev = sel.value;
+    sel.innerHTML = finderCategories
+      .map((c) => `<option value="${escapeHtml(c.key)}">${escapeHtml(lang === 'de' ? c.de : c.en)}</option>`)
+      .join('');
+    if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
   }
 
   // Load the type list the first time the panel is expanded.
@@ -601,7 +613,7 @@
   // tick what you want (the header box selects the current page only).
   $('#finder-search').addEventListener('click', async () => {
     const location = $('#finder-location').value.trim();
-    if (!location) return toast('Type a location first, e.g. "Berlin, Germany".', 'warn');
+    if (!location) return toast(t('toast.type_location'), 'warn');
     const button = $('#finder-search');
     const category = $('#finder-category').value || 'clinic';
     const emailOnly = $('#finder-email-only').checked;
@@ -614,7 +626,7 @@
     $('#finder-results-wrap').hidden = true;
     $('#finder-pager').hidden = true;
     $('#finder-actions').hidden = true;
-    $('#finder-status').textContent = 'Searching OpenStreetMap…';
+    $('#finder-status').textContent = t('finder.searching');
     startFinderProgress();
 
     try {
@@ -624,15 +636,15 @@
 
       if (!state.finderResults.length) {
         $('#finder-status').innerHTML = r.skipped
-          ? `No new results in ${escapeHtml(place)} — ${r.skipped} already in your database.`
-          : `Nothing found in ${escapeHtml(place)}. Try another type or location.`;
+          ? t('finder.none_new', { place: escapeHtml(place), n: r.skipped })
+          : t('finder.nothing', { place: escapeHtml(place) });
         return;
       }
 
       $('#finder-status').innerHTML =
-        `Found <b>${state.finderResults.length}</b> new in ${escapeHtml(place)}` +
-        (r.skipped ? ` · skipped ${r.skipped} already in your database` : '') +
-        '. Tick the ones you want, then add them.';
+        t('finder.found', { n: `<b>${state.finderResults.length}</b>`, place: escapeHtml(place) }) +
+        (r.skipped ? t('finder.skipped', { n: r.skipped }) : '') +
+        t('finder.pick_hint');
       $('#finder-results-wrap').hidden = false;
       $('#finder-actions').hidden = false;
       renderFinderPage();
@@ -669,7 +681,7 @@
         return `<tr data-i="${i}">
           <td class="ck"><input type="checkbox" data-finder-check ${checked} ${hasEmail ? '' : 'disabled'} aria-label="Select ${escapeHtml(c.name)}"></td>
           <td>${escapeHtml(c.name)}</td>
-          <td class="${hasEmail ? '' : 'no-email'}">${hasEmail ? escapeHtml(c.email) : 'no public email'}</td>
+          <td class="${hasEmail ? '' : 'no-email'}">${hasEmail ? escapeHtml(c.email) : t('finder.no_email')}</td>
           <td>${siteCell}</td>
           <td>${escapeHtml(c.phone || '') || '<span class="muted">—</span>'}</td>
           <td class="small muted">${escapeHtml(c.address || '')}</td>
@@ -678,8 +690,13 @@
       .join('');
 
     $('#finder-pager').hidden = all.length <= FINDER_PAGE_SIZE;
-    $('#finder-page-label').textContent =
-      `${start + 1}–${Math.min(start + FINDER_PAGE_SIZE, all.length)} of ${all.length} · page ${state.finderPage + 1}/${pageCount}`;
+    $('#finder-page-label').textContent = t('finder.page_label', {
+      from: start + 1,
+      to: Math.min(start + FINDER_PAGE_SIZE, all.length),
+      total: all.length,
+      page: state.finderPage + 1,
+      pages: pageCount,
+    });
     $('#finder-prev').disabled = state.finderPage === 0;
     $('#finder-next').disabled = state.finderPage >= pageCount - 1;
 
@@ -693,7 +710,7 @@
 
   function updateFinderSummary() {
     const n = state.finderSelected ? state.finderSelected.size : 0;
-    $('#finder-summary').textContent = n ? `${n} selected (all pages)` : 'tick the companies to add';
+    $('#finder-summary').textContent = n ? t('finder.selected', { n }) : t('finder.tick_hint');
     $('#finder-add').disabled = n === 0;
   }
 
@@ -742,7 +759,7 @@
         contacts.push({ email: c.email, name: '', client: c.name, category, location });
       }
     }
-    if (!picked.length) return toast('Tick at least one company that has an email.', 'warn');
+    if (!picked.length) return toast(t('toast.pick_company'), 'warn');
 
     const added = addRecipients(picked);
 
@@ -756,10 +773,8 @@
 
     toast(
       added
-        ? `Added ${plural(added, 'company', 'companies')} to recipients${saved ? ' · saved to your database' : ''}.`
-        : saved
-          ? 'Already in recipients — contacts saved to your database.'
-          : 'Those are already in your list.',
+        ? t('toast.added_companies', { n: added }) + (saved ? t('toast.saved_db') : '')
+        : t('toast.already_in_list'),
       added || saved ? 'ok' : 'warn'
     );
     if (added) document.querySelector('#step-recipients').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -883,11 +898,11 @@
     const excluded = total - ok - invalid - duplicate;
 
     $('#tallies').innerHTML = [
-      ['Will be sent', ok, 'ok'],
-      ['Invalid', invalid, invalid ? 'bad' : ''],
-      ['Duplicates', duplicate, duplicate ? 'warn' : ''],
-      ['Unticked', excluded, ''],
-      ['In list', total, ''],
+      [t('tally.will_send'), ok, 'ok'],
+      [t('tally.invalid'), invalid, invalid ? 'bad' : ''],
+      [t('tally.duplicates'), duplicate, duplicate ? 'warn' : ''],
+      [t('tally.unticked'), excluded, ''],
+      [t('tally.in_list'), total, ''],
     ]
       .map(([label, value, kind]) => `<div class="tally ${kind}"><b>${value}</b><span>${label}</span></div>`)
       .join('');
@@ -1345,7 +1360,7 @@
       state.mode = draft.mode === 'individual' ? 'individual' : 'template';
       const radio = $(`input[name="send-mode"][value="${state.mode}"]`);
       if (radio) radio.checked = true;
-      if (state.recipients.length) toast(`Restored your last list (${state.recipients.length} rows).`);
+      if (state.recipients.length) toast(t('toast.restored', { n: state.recipients.length }));
     } catch {
       /* ignore a corrupt draft */
     }
@@ -1365,26 +1380,22 @@
 
     const messageLine = individual
       ? unwritten.length
-        ? `<b style="color:var(--bad)">${unwritten.length} of ${list.length} still have no message</b> — ${escapeHtml(
-            unwritten
-              .slice(0, 3)
-              .map((r) => r.name || r.email)
-              .join(', ')
-          )}${unwritten.length > 3 ? ` and ${unwritten.length - 3} more` : ''}`
-        : `<b>${list.length} individually written messages</b>, all complete`
-      : escapeHtml(subjectInput.value || '(empty)');
+        ? t('sum.msgs_incomplete', { a: unwritten.length, b: list.length }) +
+          ' — ' +
+          escapeHtml(unwritten.slice(0, 3).map((r) => r.name || r.email).join(', ')) +
+          (unwritten.length > 3 ? ` +${unwritten.length - 3}` : '')
+        : t('sum.msgs_complete', { n: list.length })
+      : escapeHtml(subjectInput.value || '—');
 
     $('#send-summary').innerHTML = [
-      ['Mode', individual ? 'a <b>different message</b> for each person' : 'the <b>same message</b> for everyone, personalised'],
-      ['Recipients', `<b>${list.length}</b> — each gets a separate email, nobody sees anyone else`],
-      [individual ? 'Messages' : 'Subject', messageLine],
-      ['Quota left', status ? `${status.limits.remaining} of ${status.limits.dailySendLimit} in the last 24 h` : '…'],
-      ['Estimated time', list.length ? `about ${eta} (throttled to protect the account)` : '—'],
+      [t('sum.mode'), individual ? t('sum.mode_each') : t('sum.mode_one')],
+      [t('sum.recipients'), t('sum.recipients_v', { n: list.length })],
+      [individual ? t('sum.messages') : t('sum.subject'), messageLine],
+      [t('sum.quota_left'), status ? t('sum.quota_v', { used: status.limits.remaining, limit: status.limits.dailySendLimit }) : '…'],
+      [t('sum.est_time'), list.length ? t('sum.est_v', { eta }) : t('sum.dash')],
       [
-        'Confirmation',
-        status && status.tracking.enabled
-          ? `bounces read from your mailbox; no bounce after ${status.tracking.graceMinutes} min counts as <b>presumed delivered</b>`
-          : '<b>off</b> — no IMAP credentials, so only "accepted by the server" is known',
+        t('sum.confirmation'),
+        status && status.tracking.enabled ? t('sum.conf_on', { min: status.tracking.graceMinutes }) : t('sum.conf_off'),
       ],
     ]
       .map(([label, value]) => `<div class="line"><span>${label}</span><span>${value}</span></div>`)
@@ -1397,10 +1408,10 @@
 
     $('#send-now').disabled = !ready;
     $('#send-now').textContent = !list.length
-      ? 'Send to selected recipients'
+      ? t('send.now')
       : individual && unwritten.length
-        ? `${plural(unwritten.length, 'message')} still empty`
-        : `Send to ${plural(list.length, 'recipient')}`;
+        ? t('send.empty_n', { n: unwritten.length })
+        : t('send.now_n', { n: list.length });
   }
 
   /** Shapes the recipient rows for the API according to the current mode. */
@@ -1412,42 +1423,12 @@
     );
   }
 
-  // Sends whatever is on screen right now to your own address, so the test is
-  // faithful to the real thing in either mode.
-  $('#send-test').addEventListener('click', async () => {
-    if (!state.status) return;
-    const { recipient, subject, body, isHtml } = activeContent();
-    if (!subject.trim() || !body.trim()) {
-      return toast(
-        state.mode === 'individual'
-          ? 'This recipient has no message written yet.'
-          : 'Write a subject and a body first.',
-        'warn'
-      );
-    }
-    await runSend(
-      [
-        {
-          name: recipient.name,
-          email: state.status.from.email,
-          client: recipient.client,
-          ...(state.mode === 'individual' ? { subject, body, isHtml } : {}),
-        },
-      ],
-      { isTest: true }
-    );
-  });
-
   $('#send-now').addEventListener('click', async () => {
     const list = included();
     if (!list.length) return;
     const individual = state.mode === 'individual';
     const confirmed = confirm(
-      individual
-        ? `Send ${list.length} individually written message${list.length === 1 ? '' : 's'}?\n\n` +
-            'Each person receives only their own. This cannot be undone.'
-        : `Send this one message to ${list.length} recipient${list.length === 1 ? '' : 's'}?\n\n` +
-            'Each one receives their own separate email. This cannot be undone.'
+      individual ? t('confirm.each', { n: list.length }) : t('confirm.one', { n: list.length })
     );
     if (!confirmed) return;
     await runSend(sendPayloadFor(list));
@@ -1455,17 +1436,16 @@
 
   $('#stop-send').addEventListener('click', () => {
     state.abort = true;
-    toast('Stopping after the current batch…', 'warn');
+    toast(t('toast.stopping'), 'warn');
   });
 
-  async function runSend(recipients, { isTest = false } = {}) {
+  async function runSend(recipients) {
     state.sending = true;
     state.abort = false;
     $('#send-now').disabled = true;
-    $('#send-test').disabled = true;
     $('#stop-send').hidden = false;
     $('#progress-block').hidden = false;
-    setProgress(0, recipients.length, isTest ? 'Sending test…' : 'Creating campaign…');
+    setProgress(0, recipients.length, t('send.creating'));
 
     try {
       const created = await api('/campaigns', {
@@ -1486,7 +1466,7 @@
         toast(`${plural(created.rejected.length, 'address', 'addresses')} were rejected by validation.`, 'warn');
       }
 
-      state.campaign = { id: created.campaignId, isTest };
+      state.campaign = { id: created.campaignId };
       const ids = created.messages.map((m) => m.id);
       const batchSize = created.batchSize || 10;
       renderResults(created.messages.map((m) => ({ ...m, status: 'queued' })));
@@ -1498,16 +1478,21 @@
       for (let offset = 0; offset < ids.length; offset += batchSize) {
         if (state.abort) break;
         const batch = ids.slice(offset, offset + batchSize);
-        setProgress(done, ids.length, `Sending ${done + 1}–${Math.min(done + batch.length, ids.length)} of ${ids.length}…`, started);
+        setProgress(
+          done,
+          ids.length,
+          t('send.sending_range', { from: done + 1, to: Math.min(done + batch.length, ids.length), total: ids.length }),
+          started
+        );
 
         try {
           await api(`/campaigns/${created.campaignId}/send`, { method: 'POST', body: { messageIds: batch } });
         } catch (err) {
-          toast(`Batch failed: ${err.message}`, 'bad', 9000);
+          toast(err.message, 'bad', 9000);
           // Keep going: one bad batch should not abandon the rest of the list.
         }
         done += batch.length;
-        setProgress(done, ids.length, `Sent ${done} of ${ids.length}…`, started);
+        setProgress(done, ids.length, t('send.sent_n', { done, total: ids.length }), started);
         await refreshCampaign();
       }
 
@@ -1517,22 +1502,19 @@
       const counts = state.lastCounts || {};
       const sent = (counts.sent || 0) + (counts.presumed_delivered || 0) + (counts.delivered || 0);
       const bad = (counts.failed || 0) + (counts.bounced || 0);
-      setProgress(done, ids.length, state.abort ? `Stopped after ${done} of ${ids.length}.` : `Finished: ${sent} accepted, ${bad} failed.`);
-      toast(
-        isTest
-          ? `Test sent to ${state.status.from.email} — check that mailbox.`
-          : `Done. ${sent} accepted by the mail server, ${bad} failed.`,
-        bad ? 'warn' : 'ok',
-        7000
+      setProgress(
+        done,
+        ids.length,
+        state.abort ? t('send.stopped', { done, total: ids.length }) : t('send.finished', { ok: sent, bad })
       );
+      toast(t('toast.done', { ok: sent, bad }), bad ? 'warn' : 'ok', 7000);
 
       startPolling();
     } catch (err) {
       toast(err.message, 'bad', 10000);
-      setProgress(0, recipients.length, `Could not start: ${err.message}`);
+      setProgress(0, recipients.length, err.message);
     } finally {
       state.sending = false;
-      $('#send-test').disabled = false;
       $('#stop-send').hidden = true;
       renderSendSummary();
       loadHistory();
@@ -1554,21 +1536,36 @@
 
   /* ── status tracking ───────────────────────────────────────────────────── */
 
-  const STATUS_LABELS = {
-    queued: ['queued', 'b-queued'],
-    sending: ['sending…', 'b-sending'],
-    sent: ['sent — awaiting bounce window', 'b-sent'],
-    presumed_delivered: ['presumed delivered', 'b-presumed'],
-    delivered: ['delivered', 'b-delivered'],
-    bounced: ['bounced', 'b-bounced'],
-    failed: ['failed', 'b-failed'],
-    skipped: ['skipped', 'b-skipped'],
+  const STATUS_CLASS = {
+    queued: 'b-queued',
+    sending: 'b-sending',
+    sent: 'b-sent',
+    presumed_delivered: 'b-presumed',
+    delivered: 'b-delivered',
+    bounced: 'b-bounced',
+    failed: 'b-failed',
+    skipped: 'b-skipped',
   };
+  const STATUS_KEY = {
+    queued: 'st.queued',
+    sending: 'st.sending',
+    sent: 'st.sent',
+    presumed_delivered: 'st.presumed',
+    delivered: 'st.delivered',
+    bounced: 'st.bounced',
+    failed: 'st.failed',
+    skipped: 'st.skipped',
+  };
+  // [localised label, badge class] for a status — resolved live so a language
+  // switch re-labels existing rows on the next render.
+  function statusLabel(k) {
+    return [STATUS_KEY[k] ? t(STATUS_KEY[k]) : k, STATUS_CLASS[k] || 'b-queued'];
+  }
 
   function renderResults(messages) {
     $('#results-body').innerHTML = messages
       .map((m) => {
-        const [label, cls] = STATUS_LABELS[m.status] || [m.status, 'b-queued'];
+        const [label, cls] = statusLabel(m.status);
         const detail = m.bounceReason || m.error || (m.sentAt ? new Date(m.sentAt).toLocaleTimeString() : '');
         return `<tr>
           <td>${escapeHtml(m.email)}</td>
@@ -1582,10 +1579,10 @@
       .join('');
 
     $('#status-legend').innerHTML = [
-      '<span><b>sent</b> = the mail server accepted it</span>',
-      '<span><b>presumed delivered</b> = no failure report came back</span>',
-      '<span><b>bounced</b> = the recipient server rejected it</span>',
-      '<span><b>failed</b> = it never left your account</span>',
+      `<span>${t('legend.sent')}</span>`,
+      `<span>${t('legend.presumed')}</span>`,
+      `<span>${t('legend.bounced')}</span>`,
+      `<span>${t('legend.failed')}</span>`,
     ].join('');
   }
 
@@ -1622,7 +1619,7 @@
   $('#check-now').addEventListener('click', async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
-    button.textContent = 'Checking mailbox…';
+    button.textContent = t('send.checking');
     try {
       const result = await api('/scan', { method: 'POST', body: {} });
       await refreshCampaign();
@@ -1638,7 +1635,7 @@
       toast(err.message, 'bad');
     } finally {
       button.disabled = false;
-      button.textContent = 'Check for bounces now';
+      button.textContent = t('send.check_now');
     }
   });
 
@@ -1665,7 +1662,7 @@
 
   $('#export-csv').addEventListener('click', () => {
     const rows = state.lastMessages || [];
-    if (!rows.length) return toast('Nothing to export yet.', 'warn');
+    if (!rows.length) return toast(t('toast.nothing_export'), 'warn');
     const header = ['email', 'name', 'client', 'subject', 'status', 'sent_at', 'bounce_type', 'detail'];
     const csv = [
       header.join(','),
@@ -1690,7 +1687,7 @@
 
   $('#export-json').addEventListener('click', () => {
     const rows = state.lastMessages || [];
-    if (!rows.length) return toast('Nothing to export yet.', 'warn');
+    if (!rows.length) return toast(t('toast.nothing_export'), 'warn');
     download(
       `delivery-${state.campaign.id}.json`,
       JSON.stringify({ campaignId: state.campaign.id, counts: state.lastCounts, messages: rows }, null, 2),
@@ -1704,7 +1701,7 @@
     try {
       const { campaigns } = await api('/campaigns?limit=15');
       if (!campaigns.length) {
-        $('#history-list').textContent = 'Nothing sent yet.';
+        $('#history-list').textContent = t('hist.nothing');
         return;
       }
       $('#history-list').innerHTML = campaigns
@@ -1712,13 +1709,13 @@
           const counts = c.counts || {};
           const parts = Object.entries(counts)
             .map(([k, v]) => {
-              const [label, cls] = STATUS_LABELS[k] || [k, 'b-queued'];
+              const [label, cls] = statusLabel(k);
               return `<span class="badge ${cls}">${v} ${label}</span>`;
             })
             .join(' ');
           return `<div class="row gap between" style="padding:6px 0;border-bottom:1px solid var(--border)">
             <span><b>${escapeHtml(c.subject)}</b><br><span class="muted small">${new Date(c.created_at).toLocaleString()} · ${plural(c.total, 'recipient')}</span></span>
-            <span class="row gap">${parts}<button class="btn ghost" data-open="${c.id}">Open</button></span>
+            <span class="row gap">${parts}<button class="btn ghost" data-open="${c.id}">${t('hist.open')}</button></span>
           </div>`;
         })
         .join('');
@@ -1732,7 +1729,7 @@
         })
       );
     } catch {
-      $('#history-list').textContent = 'Could not load history.';
+      $('#history-list').textContent = t('hist.load_fail');
     }
   }
 
@@ -1764,6 +1761,30 @@
     sections.forEach((s) => spy.observe(s));
   })();
 
+  /* ── language ──────────────────────────────────────────────────────────── */
+
+  // Re-render the parts of the UI that JS produces (static markup is handled by
+  // I18N.applyI18n) so a language switch updates everything, not just labels.
+  function retranslateDynamic() {
+    try { renderFinderCategoryOptions(); } catch { /* not loaded yet */ }
+    if ($('#app').hidden) return;
+    try { renderRecipients(); } catch {}
+    try { renderPreview(); } catch {}
+    try { renderSendSummary(); } catch {}
+    try { if (state.lastMessages) renderResults(state.lastMessages); } catch {}
+    try { loadHistory(); } catch {}
+    try { refreshStatus(); } catch {}
+  }
+
+  if (window.I18N) {
+    window.I18N.applyI18n(); // translate the static markup (gate + app) on load
+    const langSel = $('#lang-select');
+    if (langSel) {
+      langSel.value = window.I18N.lang;
+      langSel.addEventListener('change', () => window.I18N.setLang(langSel.value, retranslateDynamic));
+    }
+  }
+
   /* ── theme ─────────────────────────────────────────────────────────────── */
 
   const savedTheme = localStorage.getItem('es_theme');
@@ -1783,23 +1804,25 @@
   // supplied by the server, so a company can rebrand without touching the HTML.
   function applyBranding(brand) {
     if (!brand) return;
-    const name = brand.name || 'Postwerk';
     if (brand.name) {
       const gb = $('#gate-brand');
       const tb = $('#top-brand');
-      if (gb) gb.textContent = name;
-      if (tb) tb.textContent = name;
-      document.title = name;
+      if (gb) gb.textContent = brand.name;
+      if (tb) tb.textContent = brand.name;
+      document.title = brand.name;
     }
-    if (brand.tagline) {
-      const gt = $('#gate-tagline');
-      if (gt) gt.textContent = brand.tagline;
-    }
+    // Tagline is owned by i18n (data-i18n="gate.tagline") so it translates.
     if (brand.creator) {
       const gc = $('#gate-creator');
       const fc = $('#foot-creator');
       if (gc) gc.textContent = brand.creator;
       if (fc) fc.textContent = brand.creator;
+    }
+    if (brand.creatorUrl) {
+      const gl = $('#gate-creator-link');
+      const flk = $('#foot-creator-link');
+      if (gl) gl.href = brand.creatorUrl;
+      if (flk) flk.href = brand.creatorUrl;
     }
   }
 

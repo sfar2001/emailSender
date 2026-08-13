@@ -63,6 +63,7 @@ const config = {
     name: str('BRAND_NAME', 'Postwerk'),
     tagline: str('BRAND_TAGLINE', 'Personalised bulk email, tracked to the letter.'),
     creator: str('APP_CREATOR', 'Adam Sfar'),
+    creatorUrl: str('APP_CREATOR_URL', 'https://portfoliosfar.netlify.app/'),
   },
 
   imap: {

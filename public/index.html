@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -33,15 +33,18 @@
       </svg>
     </span>
     <h1 class="wordmark" id="gate-brand">Postwerk</h1>
-    <p class="muted gate-tagline" id="gate-tagline">Personalised bulk email, tracked to the letter.</p>
+    <p class="muted gate-tagline" id="gate-tagline" data-i18n="gate.tagline">Personalised bulk email, tracked to the letter.</p>
     <label class="field">
-      <span>Access password</span>
+      <span data-i18n="gate.password">Access password</span>
       <input type="password" id="password" name="password" autocomplete="current-password" required>
     </label>
-    <button class="btn primary block" type="submit">Sign in</button>
+    <button class="btn primary block" type="submit" data-i18n="gate.signin">Sign in</button>
     <p class="error" id="login-error" role="alert" hidden></p>
     <div class="config-problems" id="config-problems" hidden></div>
-    <p class="gate-credit">Created by <b id="gate-creator">Adam Sfar</b></p>
+    <p class="gate-credit">
+      <span data-i18n="credit.created_by">Created by</span>
+      <a id="gate-creator-link" class="creator-link" href="https://portfoliosfar.netlify.app/" target="_blank" rel="noopener noreferrer"><b id="gate-creator">Adam Sfar</b> ↗</a>
+    </p>
   </form>
 </div>
 
@@ -71,87 +74,87 @@
     </div>
     <div class="chips" id="status-chips"></div>
     <div class="topbar-actions">
+      <select id="lang-select" class="lang-select" aria-label="Language" title="Language">
+        <option value="de">DE</option>
+        <option value="en">EN</option>
+      </select>
       <button class="btn ghost icon" id="theme-toggle" title="Toggle theme" aria-label="Toggle theme">◐</button>
-      <button class="btn ghost" id="logout">Lock</button>
+      <button class="btn ghost" id="logout" data-i18n="top.lock">Lock</button>
     </div>
   </header>
 
   <nav class="steps" aria-label="Steps">
-    <a href="#step-import" class="step" data-step="import"><b>1</b> Import list</a>
-    <a href="#step-recipients" class="step" data-step="recipients"><b>2</b> Recipients <span class="step-count" id="count-recipients">0</span></a>
-    <a href="#step-message" class="step" data-step="message"><b>3</b> Message</a>
-    <a href="#step-send" class="step" data-step="send"><b>4</b> Send &amp; track</a>
+    <a href="#step-import" class="step" data-step="import"><b>1</b> <span data-i18n="step.import">Import list</span></a>
+    <a href="#step-recipients" class="step" data-step="recipients"><b>2</b> <span data-i18n="step.recipients">Recipients</span> <span class="step-count" id="count-recipients">0</span></a>
+    <a href="#step-message" class="step" data-step="message"><b>3</b> <span data-i18n="step.message">Message</span></a>
+    <a href="#step-send" class="step" data-step="send"><b>4</b> <span data-i18n="step.send">Send &amp; track</span></a>
   </nav>
 
   <main>
 
     <!-- 1 ─ import -->
     <section class="card" id="step-import">
-      <h2><span class="num">1</span> Import a list</h2>
-      <p class="muted">Excel (<code>.xlsx</code>, <code>.xls</code>), <code>.csv</code> or <code>.json</code>. Nothing is uploaded during import — the file is read inside your browser.</p>
+      <h2><span class="num">1</span> <span data-i18n="import.h">Import a list</span></h2>
+      <p class="muted" data-i18n="import.desc">Excel (.xlsx, .xls), .csv or .json. Nothing is uploaded during import — the file is read inside your browser.</p>
 
       <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose or drop a file">
         <input type="file" id="file-input" accept=".xlsx,.xls,.csv,.json,.txt" hidden>
         <div class="dz-icon">⬆</div>
-        <div><b>Drop your file here</b> or click to choose</div>
-        <div class="muted small" id="file-name">No file loaded</div>
+        <div><b data-i18n="import.drop">Drop your file here</b> <span data-i18n="import.or_click">or click to choose</span></div>
+        <div class="muted small" id="file-name" data-i18n="import.no_file">No file loaded</div>
       </div>
 
       <div id="sheet-controls" class="row gap" hidden>
         <label class="field inline">
-          <span>Worksheet</span>
+          <span data-i18n="import.worksheet">Worksheet</span>
           <select id="sheet-select"></select>
         </label>
         <label class="field inline">
-          <span>Header row</span>
+          <span data-i18n="import.header_row">Header row</span>
           <input type="number" id="header-row" min="1" max="30" value="1">
         </label>
       </div>
 
       <div id="mapping" hidden>
-        <h3>Match the columns</h3>
-        <p class="muted small">Guessed automatically — correct anything that is wrong.</p>
+        <h3 data-i18n="import.match_cols">Match the columns</h3>
+        <p class="muted small" data-i18n="import.match_desc">Guessed automatically — correct anything that is wrong.</p>
         <div class="map-grid">
-          <label class="field"><span>Email address <em>required</em></span><select id="map-email"></select></label>
-          <label class="field"><span>Name</span><select id="map-name"></select></label>
-          <label class="field"><span>Second name column <em>optional</em></span><select id="map-name2"></select></label>
-          <label class="field"><span>Client / company</span><select id="map-client"></select></label>
+          <label class="field"><span><span data-i18n="map.email">Email address</span> <em data-i18n="common.required">required</em></span><select id="map-email"></select></label>
+          <label class="field"><span data-i18n="map.name">Name</span><select id="map-name"></select></label>
+          <label class="field"><span><span data-i18n="map.name2">Second name column</span> <em data-i18n="common.optional">optional</em></span><select id="map-name2"></select></label>
+          <label class="field"><span data-i18n="map.client">Client / company</span><select id="map-client"></select></label>
         </div>
         <div class="preview-table-wrap">
           <table class="preview-table" id="map-preview"></table>
         </div>
         <div class="row gap">
-          <button class="btn primary" id="apply-mapping">Add to recipients</button>
+          <button class="btn primary" id="apply-mapping" data-i18n="import.add_to_recipients">Add to recipients</button>
           <span class="muted small" id="map-summary"></span>
         </div>
       </div>
 
       <details class="paste">
-        <summary>Or paste addresses as text</summary>
-        <p class="muted small">One per line. <code>Name &lt;a@b.com&gt;</code>, <code>a@b.com, Name, Client</code> and plain addresses all work.</p>
+        <summary data-i18n="paste.summary">Or paste addresses as text</summary>
+        <p class="muted small" data-i18n="paste.desc">One per line.</p>
         <textarea id="paste-box" rows="5" placeholder="Anna Weber &lt;anna@kunde.de&gt;, Kunde GmbH&#10;thomas@firma.at"></textarea>
-        <button class="btn" id="parse-paste">Parse &amp; add</button>
+        <button class="btn" id="parse-paste" data-i18n="paste.parse">Parse &amp; add</button>
       </details>
 
       <details class="finder" id="finder-panel">
-        <summary>Find companies by location <span class="tag-new">beta</span></summary>
-        <p class="muted small">
-          Public business listings from OpenStreetMap — for you to <b>review</b> before adding.
-          Only entries that published a contact email can be emailed. Keep outreach business-to-business,
-          relevant, and honour unsubscribes.
-        </p>
+        <summary><span data-i18n="finder.summary">Find companies by location</span> <span class="tag-new">beta</span></summary>
+        <p class="muted small" data-i18n="finder.desc">Public business listings from OpenStreetMap — for you to review before adding.</p>
         <div class="finder-form">
-          <label class="field grow"><span>Location</span>
-            <input id="finder-location" value="Germany" placeholder="e.g. Germany, or Berlin, Germany">
+          <label class="field grow"><span data-i18n="finder.location">Location</span>
+            <input id="finder-location" value="Germany" placeholder="Germany · Berlin, Germany · München">
           </label>
-          <label class="field"><span>Type</span>
+          <label class="field"><span data-i18n="finder.type">Type</span>
             <select id="finder-category"></select>
           </label>
           <label class="switch finder-emailonly">
             <input type="checkbox" id="finder-email-only" checked>
-            <span class="small">Only with a public email</span>
+            <span class="small" data-i18n="finder.email_only">Only with a public email</span>
           </label>
-          <button class="btn primary" id="finder-search" type="button">Search</button>
+          <button class="btn primary" id="finder-search" type="button" data-i18n="finder.search">Search</button>
         </div>
         <div id="finder-status" class="muted small"></div>
         <div class="finder-progress" id="finder-progress" hidden>
@@ -163,19 +166,19 @@
             <thead>
               <tr>
                 <th class="ck"><input type="checkbox" id="finder-head-check" aria-label="Toggle all"></th>
-                <th>Company</th><th>Email</th><th>Website</th><th>Phone</th><th>Location</th>
+                <th data-i18n="finder.company">Company</th><th data-i18n="finder.email">Email</th><th data-i18n="finder.website">Website</th><th data-i18n="finder.phone">Phone</th><th data-i18n="finder.location_col">Location</th>
               </tr>
             </thead>
             <tbody id="finder-body"></tbody>
           </table>
         </div>
         <div class="finder-pager" id="finder-pager" hidden>
-          <button class="btn ghost" id="finder-prev" type="button">‹ Prev</button>
+          <button class="btn ghost" id="finder-prev" type="button" data-i18n="finder.prev">‹ Prev</button>
           <span class="small muted" id="finder-page-label"></span>
-          <button class="btn ghost" id="finder-next" type="button">Next ›</button>
+          <button class="btn ghost" id="finder-next" type="button" data-i18n="finder.next">Next ›</button>
         </div>
         <div class="row gap" id="finder-actions" hidden>
-          <button class="btn primary" id="finder-add" type="button">Add selected to recipients</button>
+          <button class="btn primary" id="finder-add" type="button" data-i18n="finder.add_selected">Add selected to recipients</button>
           <span class="muted small" id="finder-summary"></span>
         </div>
       </details>
@@ -183,26 +186,26 @@
 
     <!-- 2 ─ recipients -->
     <section class="card" id="step-recipients">
-      <h2><span class="num">2</span> Recipients</h2>
+      <h2><span class="num">2</span> <span data-i18n="step.recipients">Recipients</span></h2>
 
       <div class="tallies" id="tallies"></div>
 
       <details class="manual" id="manual-add">
-        <summary>Add one manually</summary>
+        <summary data-i18n="rec.add_manual">Add one manually</summary>
         <form class="manual-grid" id="manual-form">
-          <label class="field"><span>Name</span><input id="m-name" placeholder="Anna Weber"></label>
-          <label class="field"><span>Email <em>required</em></span><input id="m-email" type="email" placeholder="anna@kunde.de" required></label>
-          <label class="field"><span>Client</span><input id="m-client" placeholder="Kunde GmbH"></label>
-          <button class="btn primary" type="submit">Add</button>
+          <label class="field"><span data-i18n="map.name">Name</span><input id="m-name" placeholder="Anna Weber"></label>
+          <label class="field"><span><span data-i18n="finder.email">Email</span> <em data-i18n="common.required">required</em></span><input id="m-email" type="email" placeholder="anna@kunde.de" required></label>
+          <label class="field"><span data-i18n="th.client">Client</span><input id="m-client" placeholder="Kunde GmbH"></label>
+          <button class="btn primary" type="submit" data-i18n="rec.add">Add</button>
         </form>
       </details>
 
       <div class="row gap toolbar">
-        <input type="search" id="filter" placeholder="Filter by name, email or client…" class="grow">
-        <button class="btn ghost" id="select-all">Select all</button>
-        <button class="btn ghost" id="select-none">Select none</button>
-        <button class="btn ghost" id="drop-invalid">Remove invalid</button>
-        <button class="btn ghost danger" id="clear-all">Clear list</button>
+        <input type="search" id="filter" class="grow" data-i18n-ph="rec.filter_ph" placeholder="Filter by name, email or client…">
+        <button class="btn ghost" id="select-all" data-i18n="rec.select_all">Select all</button>
+        <button class="btn ghost" id="select-none" data-i18n="rec.select_none">Select none</button>
+        <button class="btn ghost" id="drop-invalid" data-i18n="rec.remove_invalid">Remove invalid</button>
+        <button class="btn ghost danger" id="clear-all" data-i18n="rec.clear">Clear list</button>
       </div>
 
       <div class="table-wrap">
@@ -210,7 +213,7 @@
           <thead>
             <tr>
               <th class="ck"><input type="checkbox" id="head-check" aria-label="Toggle all"></th>
-              <th>Name</th><th>Email</th><th>Client</th><th class="st">Issue</th><th class="rm"></th>
+              <th data-i18n="th.name">Name</th><th data-i18n="th.email">Email</th><th data-i18n="th.client">Client</th><th class="st" data-i18n="th.issue">Issue</th><th class="rm"></th>
             </tr>
           </thead>
           <tbody id="recipients-body"></tbody>
@@ -221,21 +224,21 @@
 
     <!-- 3 ─ message -->
     <section class="card" id="step-message">
-      <h2><span class="num">3</span> Message</h2>
+      <h2><span class="num">3</span> <span data-i18n="step.message">Message</span></h2>
 
       <div class="mode-picker" role="radiogroup" aria-label="Sending mode">
         <label class="mode-card">
           <input type="radio" name="send-mode" value="template" checked>
           <span class="mode-body">
-            <b>One message for everyone</b>
-            <span class="muted small">Write it once. <code>{{name}}</code> and <code>{{client}}</code> fill in per person.</span>
+            <b data-i18n="mode.one">One message for everyone</b>
+            <span class="muted small" data-i18n="mode.one_desc">Write it once. {{name}} and {{client}} fill in per person.</span>
           </span>
         </label>
         <label class="mode-card">
           <input type="radio" name="send-mode" value="individual">
           <span class="mode-body">
-            <b>A different message for each person</b>
-            <span class="muted small">Write a separate subject and body for every selected recipient.</span>
+            <b data-i18n="mode.each">A different message for each person</b>
+            <span class="muted small" data-i18n="mode.each_desc">Write a separate subject and body for every selected recipient.</span>
           </span>
         </label>
       </div>
@@ -245,8 +248,8 @@
         <div class="row gap between">
           <span class="small" id="ind-progress"></span>
           <div class="row gap">
-            <button class="btn ghost" id="ind-fill-all" title="Useful as a starting point you then edit per person">Copy shared message into the empty ones</button>
-            <button class="btn ghost danger" id="ind-clear">Clear this one</button>
+            <button class="btn ghost" id="ind-fill-all" data-i18n="ind.copy_shared">Copy shared message into the empty ones</button>
+            <button class="btn ghost danger" id="ind-clear" data-i18n="ind.clear_one">Clear this one</button>
           </div>
         </div>
         <div class="ind-layout">
@@ -254,14 +257,14 @@
             <ul class="ind-list" id="ind-list"></ul>
           </div>
           <div class="ind-editor">
-            <div class="ind-who">Writing to <b id="ind-who">—</b></div>
-            <label class="field"><span>Subject</span><input id="ind-subject" placeholder="Subject for this person only"></label>
-            <label class="field"><span>Message</span><textarea id="ind-body" rows="11" placeholder="This person's own message. Placeholders still work here."></textarea></label>
+            <div class="ind-who"><span data-i18n="ind.writing_to">Writing to</span> <b id="ind-who">—</b></div>
+            <label class="field"><span data-i18n="msg.subject">Subject</span><input id="ind-subject" data-i18n-ph="ind.subject_ph" placeholder="Subject for this person only"></label>
+            <label class="field"><span data-i18n="msg.body">Message</span><textarea id="ind-body" rows="11" data-i18n-ph="ind.body_ph" placeholder="This person's own message."></textarea></label>
             <div class="row gap between">
-              <label class="switch"><input type="checkbox" id="ind-is-html"><span class="small">This one is HTML</span></label>
+              <label class="switch"><input type="checkbox" id="ind-is-html"><span class="small" data-i18n="ind.is_html">This one is HTML</span></label>
               <div class="row gap">
-                <button class="btn ghost" id="ind-prev">← Previous</button>
-                <button class="btn ghost" id="ind-next">Next →</button>
+                <button class="btn ghost" id="ind-prev" data-i18n="ind.prev">← Previous</button>
+                <button class="btn ghost" id="ind-next" data-i18n="ind.next">Next →</button>
               </div>
             </div>
           </div>
@@ -270,37 +273,37 @@
 
       <div id="template-mode">
       <div class="placeholders">
-        <span class="muted small">Insert:</span>
+        <span class="muted small" data-i18n="msg.insert">Insert:</span>
         <button class="chip-btn" data-token="name">{{name}}</button>
         <button class="chip-btn" data-token="first_name">{{first_name}}</button>
         <button class="chip-btn" data-token="client">{{client}}</button>
         <button class="chip-btn" data-token="email">{{email}}</button>
       </div>
 
-      <label class="field"><span>Subject</span>
-        <input id="subject" placeholder="Your update, {{first_name}}">
+      <label class="field"><span data-i18n="msg.subject">Subject</span>
+        <input id="subject" data-i18n-ph="msg.subject_ph" placeholder="Your update, {{first_name}}">
       </label>
 
-      <label class="field"><span>Body</span>
+      <label class="field"><span data-i18n="msg.body">Body</span>
         <textarea id="body" rows="12" placeholder="Hello {{first_name}},&#10;&#10;a short note about {{client}}.&#10;&#10;Kind regards"></textarea>
       </label>
 
       <label class="switch">
         <input type="checkbox" id="is-html">
-        <span>My body is already HTML <em class="muted">(off = plain text, formatted automatically)</em></span>
+        <span><span data-i18n="msg.is_html">My body is already HTML</span> <em class="muted" data-i18n="msg.is_html_note">(off = plain text, formatted automatically)</em></span>
       </label>
       </div><!-- /template-mode -->
 
       <div class="preview-block">
         <div class="row gap between">
-          <h3>Preview</h3>
-          <label class="field inline" id="preview-for-wrap"><span>as seen by</span><select id="preview-for"></select></label>
+          <h3 data-i18n="preview.h">Preview</h3>
+          <label class="field inline" id="preview-for-wrap"><span data-i18n="preview.as_seen">as seen by</span><select id="preview-for"></select></label>
         </div>
         <div class="mail-preview">
           <div class="mail-head">
-            <div><span class="muted">From</span> <b id="pv-from"></b></div>
-            <div><span class="muted">To</span> <b id="pv-to"></b></div>
-            <div><span class="muted">Subject</span> <b id="pv-subject"></b></div>
+            <div><span class="muted" data-i18n="preview.from">From</span> <b id="pv-from"></b></div>
+            <div><span class="muted" data-i18n="preview.to">To</span> <b id="pv-to"></b></div>
+            <div><span class="muted" data-i18n="msg.subject">Subject</span> <b id="pv-subject"></b></div>
           </div>
           <iframe id="pv-body" class="mail-body" sandbox="" title="Message preview"></iframe>
         </div>
@@ -310,52 +313,54 @@
 
     <!-- 4 ─ send -->
     <section class="card" id="step-send">
-      <h2><span class="num">4</span> Send &amp; track</h2>
+      <h2><span class="num">4</span> <span data-i18n="step.send">Send &amp; track</span></h2>
 
       <div class="send-summary" id="send-summary"></div>
 
       <div class="row gap">
-        <button class="btn" id="send-test">Send one test to myself</button>
-        <button class="btn primary big" id="send-now">Send to selected recipients</button>
-        <button class="btn danger" id="stop-send" hidden>Stop</button>
+        <button class="btn primary big" id="send-now" data-i18n="send.now">Send to selected recipients</button>
+        <button class="btn danger" id="stop-send" hidden data-i18n="send.stop">Stop</button>
       </div>
 
       <div class="progress-block" id="progress-block" hidden>
         <div class="progress"><div class="bar" id="progress-bar"></div></div>
         <div class="row gap between small">
-          <span id="progress-text">Preparing…</span>
+          <span id="progress-text" data-i18n="send.preparing">Preparing…</span>
           <span class="muted" id="progress-eta"></span>
         </div>
       </div>
 
       <div id="results-block" hidden>
         <div class="row gap between">
-          <h3>Delivery status</h3>
+          <h3 data-i18n="send.delivery_status">Delivery status</h3>
           <div class="row gap">
-            <button class="btn ghost" id="check-now">Check for bounces now</button>
-            <button class="btn ghost" id="export-csv">Export CSV</button>
-            <button class="btn ghost" id="export-json">Export JSON</button>
+            <button class="btn ghost" id="check-now" data-i18n="send.check_now">Check for bounces now</button>
+            <button class="btn ghost" id="export-csv" data-i18n="send.export_csv">Export CSV</button>
+            <button class="btn ghost" id="export-json" data-i18n="send.export_json">Export JSON</button>
           </div>
         </div>
         <div class="legend" id="status-legend"></div>
         <div class="table-wrap">
           <table class="grid" id="results-table">
-            <thead><tr><th>Email</th><th>Name</th><th>Client</th><th>Subject sent</th><th>Status</th><th>Detail</th></tr></thead>
+            <thead><tr><th data-i18n="finder.email">Email</th><th data-i18n="th.name">Name</th><th data-i18n="th.client">Client</th><th data-i18n="th.subject_sent">Subject sent</th><th data-i18n="th.status">Status</th><th data-i18n="th.detail">Detail</th></tr></thead>
             <tbody id="results-body"></tbody>
           </table>
         </div>
       </div>
 
       <details class="history">
-        <summary>Earlier sends</summary>
-        <div id="history-list" class="muted small">Loading…</div>
+        <summary data-i18n="send.history">Earlier sends</summary>
+        <div id="history-list" class="muted small" data-i18n="common.loading">Loading…</div>
       </details>
     </section>
 
   </main>
 
   <footer class="foot">
-    <span class="foot-credit">Created by <b id="foot-creator">Adam Sfar</b></span>
+    <span class="foot-credit">
+      <span data-i18n="credit.created_by">Created by</span>
+      <a id="foot-creator-link" class="creator-link" href="https://portfoliosfar.netlify.app/" target="_blank" rel="noopener noreferrer"><b id="foot-creator">Adam Sfar</b> ↗</a>
+    </span>
     <span class="foot-dot" aria-hidden="true">·</span>
     <span id="foot-info" class="muted small"></span>
   </footer>
@@ -364,9 +369,9 @@
 <div id="toasts" class="toasts" aria-live="polite"></div>
 
 <!-- SheetJS reads .xlsx in the browser. Vendored locally (not a CDN) so the
-     Content-Security-Policy can stay strict script-src 'self' — no third-party
-     origin is trusted. CSV and JSON import work even without it. -->
+     Content-Security-Policy can stay strict script-src 'self'. -->
 <script src="vendor/xlsx.full.min.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
