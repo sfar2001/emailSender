@@ -60,8 +60,8 @@ const config = {
   // Product identity shown in the UI. White-label-able so any company can put
   // its own name on it, while the creator credit stays.
   brand: {
-    name: str('BRAND_NAME', 'Email Sender'),
-    tagline: str('BRAND_TAGLINE', 'Personalised bulk email with delivery tracking'),
+    name: str('BRAND_NAME', 'Postwerk'),
+    tagline: str('BRAND_TAGLINE', 'Personalised bulk email, tracked to the letter.'),
     creator: str('APP_CREATOR', 'Adam Sfar'),
   },
 

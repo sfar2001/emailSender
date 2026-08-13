@@ -1736,6 +1736,34 @@
     }
   }
 
+  /* ── step rail scroll-spy ──────────────────────────────────────────────── */
+
+  // Highlight the step whose section is currently in view, so the rail acts
+  // as a "where am I" indicator and not just a set of jump links.
+  (function stepSpy() {
+    const links = [...document.querySelectorAll('.steps .step')];
+    const sections = links
+      .map((a) => document.querySelector(a.getAttribute('href')))
+      .filter(Boolean);
+    if (!('IntersectionObserver' in window) || sections.length !== links.length) return;
+    const spy = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((e) => e.isIntersecting);
+        if (!visible.length) return;
+        const top = visible.sort(
+          (a, b) => a.boundingClientRect.top - b.boundingClientRect.top
+        )[0];
+        for (const a of links) {
+          a.classList.toggle('active', a.getAttribute('href') === `#${top.target.id}`);
+        }
+      },
+      // A band across the upper third of the viewport decides which step "owns"
+      // the scroll position.
+      { rootMargin: '-15% 0px -55% 0px' }
+    );
+    sections.forEach((s) => spy.observe(s));
+  })();
+
   /* ── theme ─────────────────────────────────────────────────────────────── */
 
   const savedTheme = localStorage.getItem('es_theme');
@@ -1755,7 +1783,7 @@
   // supplied by the server, so a company can rebrand without touching the HTML.
   function applyBranding(brand) {
     if (!brand) return;
-    const name = brand.name || 'Email Sender';
+    const name = brand.name || 'Postwerk';
     if (brand.name) {
       const gb = $('#gate-brand');
       const tb = $('#top-brand');
