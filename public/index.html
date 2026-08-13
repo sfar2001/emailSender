@@ -200,6 +200,26 @@
         </form>
       </details>
 
+      <details class="lookup" id="lookup-panel">
+        <summary data-i18n="lookup.summary">Contacts &amp; history</summary>
+        <p class="muted small" data-i18n="lookup.hint">Every address you've sent to and how often. Filter, view history, or add one back to send again.</p>
+        <input type="search" id="lookup-filter" class="grow" data-i18n-ph="lookup.filter_ph" placeholder="Filter by email or company…">
+        <div id="lookup-status" class="muted small"></div>
+        <div class="table-wrap" id="lookup-table-wrap" hidden>
+          <table class="grid" id="lookup-table">
+            <thead><tr>
+              <th data-i18n="finder.email">Email</th>
+              <th data-i18n="th.client">Client</th>
+              <th data-i18n="lookup.times_sent">Times sent</th>
+              <th data-i18n="lookup.last_sent">Last sent</th>
+              <th></th>
+            </tr></thead>
+            <tbody id="lookup-body"></tbody>
+          </table>
+        </div>
+        <div id="lookup-result" class="lookup-result" hidden></div>
+      </details>
+
       <div class="row gap toolbar">
         <input type="search" id="filter" class="grow" data-i18n-ph="rec.filter_ph" placeholder="Filter by name, email or client…">
         <button class="btn ghost" id="select-all" data-i18n="rec.select_all">Select all</button>
@@ -278,13 +298,27 @@
         </label>
         <button class="btn ghost" id="insert-sig" type="button" data-i18n="tpl.insert_sig">Insert signature</button>
       </div>
+
+      <details class="sig-edit" id="sig-panel">
+        <summary data-i18n="sig.summary">Edit signature</summary>
+        <p class="muted small" data-i18n="sig.hint">Added to templates and to “Insert signature”. Change the phone and address here — it saves automatically.</p>
+        <div id="sig-editor" class="mail-canvas sig-canvas" contenteditable="true" spellcheck="true" aria-label="Signature"></div>
+        <div class="row gap" style="margin-top:8px">
+          <button class="btn ghost" id="sig-reset" type="button" data-i18n="sig.reset">Reset to default</button>
+          <span class="muted small" id="sig-saved"></span>
+        </div>
+      </details>
       <div class="placeholders">
-        <span class="muted small" data-i18n="msg.insert">Insert:</span>
-        <button class="chip-btn" data-token="name">{{name}}</button>
-        <button class="chip-btn" data-token="first_name">{{first_name}}</button>
-        <button class="chip-btn" data-token="client">{{client}}</button>
-        <button class="chip-btn" data-token="email">{{email}}</button>
+        <span class="muted small" data-i18n="msg.insert">Insert name:</span>
+        <button class="chip-btn" data-token="first_name" data-i18n="chip.first_name">First name</button>
+        <button class="chip-btn" data-token="name" data-i18n="chip.name">Full name</button>
+        <button class="chip-btn" data-token="client" data-i18n="chip.client">Company</button>
+        <button class="chip-btn" data-token="email" data-i18n="chip.email">Email</button>
       </div>
+
+      <label class="field inline" id="canvas-recipient-wrap"><span data-i18n="msg.preview_name">Preview name from</span>
+        <select id="canvas-recipient"></select>
+      </label>
 
       <label class="field"><span data-i18n="msg.subject">Subject</span>
         <input id="subject" data-i18n-ph="msg.subject_ph" placeholder="Your update, {{first_name}}">

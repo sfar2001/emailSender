@@ -635,15 +635,13 @@
       const place = r.place || location;
 
       if (!state.finderResults.length) {
-        $('#finder-status').innerHTML = r.skipped
-          ? t('finder.none_new', { place: escapeHtml(place), n: r.skipped })
-          : t('finder.nothing', { place: escapeHtml(place) });
+        $('#finder-status').innerHTML = t('finder.nothing', { place: escapeHtml(place) });
         return;
       }
 
       $('#finder-status').innerHTML =
         t('finder.found', { n: `<b>${state.finderResults.length}</b>`, place: escapeHtml(place) }) +
-        (r.skipped ? t('finder.skipped', { n: r.skipped }) : '') +
+        (r.known ? t('finder.flagged', { n: r.known }) : '') +
         t('finder.pick_hint');
       $('#finder-results-wrap').hidden = false;
       $('#finder-actions').hidden = false;
@@ -678,9 +676,12 @@
             ? escapeHtml(c.website)
             : '<span class="muted">—</span>';
         const checked = state.finderSelected.has(i) ? 'checked' : '';
-        return `<tr data-i="${i}">
+        const flag = c.known
+          ? ` <span class="badge b-skipped" title="${escapeHtml(t('finder.known_t'))}">${t('finder.known')}</span>`
+          : '';
+        return `<tr data-i="${i}" class="${c.known ? 'known-row' : ''}">
           <td class="ck"><input type="checkbox" data-finder-check ${checked} ${hasEmail ? '' : 'disabled'} aria-label="Select ${escapeHtml(c.name)}"></td>
-          <td>${escapeHtml(c.name)}</td>
+          <td>${escapeHtml(c.name)}${flag}</td>
           <td class="${hasEmail ? '' : 'no-email'}">${hasEmail ? escapeHtml(c.email) : t('finder.no_email')}</td>
           <td>${siteCell}</td>
           <td>${escapeHtml(c.phone || '') || '<span class="muted">—</span>'}</td>
@@ -793,6 +794,108 @@
     toast('Added.', 'ok');
   });
 
+  /* ── contacts & history ────────────────────────────────────────────────── */
+
+  let contactsLoaded = false;
+
+  // Load the "who have I mailed" table the first time the panel is opened.
+  $('#lookup-panel').addEventListener('toggle', (event) => {
+    if (event.target.open && !contactsLoaded) loadContacts();
+  });
+
+  async function loadContacts() {
+    $('#lookup-status').textContent = t('common.loading');
+    try {
+      const { contacts } = await api('/contacts?limit=1000');
+      state.contacts = contacts || [];
+      contactsLoaded = true;
+      $('#lookup-status').textContent = '';
+      renderContactsTable('');
+    } catch (err) {
+      $('#lookup-status').textContent = err.message;
+    }
+  }
+
+  $('#lookup-filter').addEventListener('input', () =>
+    renderContactsTable($('#lookup-filter').value.trim().toLowerCase())
+  );
+
+  function renderContactsTable(filter) {
+    const all = state.contacts || [];
+    if (!all.length) {
+      $('#lookup-status').textContent = t('lookup.none_any');
+      $('#lookup-table-wrap').hidden = true;
+      return;
+    }
+    const rows = filter
+      ? all.filter((c) => `${c.email} ${c.client || ''} ${c.name || ''}`.toLowerCase().includes(filter))
+      : all;
+    $('#lookup-table-wrap').hidden = false;
+    $('#lookup-body').innerHTML = rows
+      .slice(0, 500)
+      .map(
+        (c) => `<tr data-email="${escapeHtml(c.email)}">
+          <td class="small">${escapeHtml(c.email)}</td>
+          <td class="small">${escapeHtml(c.client || '')}</td>
+          <td><b>${c.times_sent || 0}</b></td>
+          <td class="small muted">${c.last_sent_at ? new Date(c.last_sent_at).toLocaleDateString() : '—'}</td>
+          <td class="row gap">
+            <button class="btn ghost small" data-act="hist" type="button">${t('lookup.history')}</button>
+            <button class="btn ghost small" data-act="add" type="button">${t('lookup.add')}</button>
+          </td>
+        </tr>`
+      )
+      .join('');
+  }
+
+  $('#lookup-body').addEventListener('click', async (event) => {
+    const btn = event.target.closest('button[data-act]');
+    if (!btn) return;
+    const email = btn.closest('tr').dataset.email;
+    const c = (state.contacts || []).find((x) => x.email === email) || {};
+    if (btn.dataset.act === 'add') {
+      const added = addRecipients([{ name: c.name || '', email, client: c.client || '' }]);
+      toast(added ? t('lookup.added') : t('toast.already_in_list'), added ? 'ok' : 'warn');
+      return;
+    }
+    btn.disabled = true;
+    try {
+      const r = await api('/contact-history?email=' + encodeURIComponent(email));
+      renderHistoryDetail(email, r);
+    } catch (err) {
+      toast(err.message, 'bad');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  function renderHistoryDetail(email, r) {
+    const msgs = r.messages || [];
+    const box = $('#lookup-result');
+    const head = `<div class="small" style="margin:10px 0 6px"><b>${escapeHtml(email)}</b></div>`;
+    if (!msgs.length) {
+      box.innerHTML = head + `<p class="muted small">${t('lookup.none')}</p>`;
+      box.hidden = false;
+      return;
+    }
+    box.innerHTML =
+      head +
+      '<div class="table-wrap"><table class="grid"><thead><tr>' +
+      `<th>${t('th.subject_sent')}</th><th>${t('th.status')}</th><th>${t('lookup.when')}</th>` +
+      '</tr></thead><tbody>' +
+      msgs
+        .slice(0, 30)
+        .map((m) => {
+          const [label, cls] = statusLabel(m.status);
+          return `<tr><td class="small">${escapeHtml(String(m.subject || '').slice(0, 60))}</td>` +
+            `<td><span class="badge ${cls}">${label}</span></td>` +
+            `<td class="small muted">${m.sent_at ? new Date(m.sent_at).toLocaleString() : '—'}</td></tr>`;
+        })
+        .join('') +
+      '</tbody></table></div>';
+    box.hidden = false;
+  }
+
   /* ── recipient list ────────────────────────────────────────────────────── */
 
   function addRecipients(rows) {
@@ -886,6 +989,7 @@
     // The individual editor walks the selected recipients, so it has to follow
     // any change to who is selected.
     if (state.mode === 'individual') renderIndividual();
+    try { populateCanvasRecipient(); refreshTokenSamples(); } catch { /* canvas not ready */ }
     renderSendSummary();
     $('#count-recipients').textContent = String(included().length);
   }
@@ -1005,12 +1109,90 @@
 
   const bodyEditor = $('#body-editor');
 
-  // Put HTML into the editable email canvas and mirror it to the hidden #body
-  // field the send pipeline reads. Body is always HTML now (the canvas is rich).
+  // A real, friendly value to show for a merge field — the first actual
+  // recipient if there is one, otherwise a German sample. So you see "Max",
+  // never "{{first_name}}".
+  const TOKEN_SAMPLES = {
+    name: 'Max Mustermann',
+    first_name: 'Max',
+    last_name: 'Mustermann',
+    client: 'Muster GmbH',
+    email: 'kontakt@muster.de',
+  };
+  // The recipient whose real name/client fills the canvas chips — the one picked
+  // in the "preview name from" select, else the first selected recipient.
+  function currentCanvasRecipient() {
+    const id = Number(state.canvasRecipientId);
+    return state.recipients.find((r) => r.id === id && r.include && !r.issue) || included()[0] || null;
+  }
+  function sampleFor(key) {
+    const r = currentCanvasRecipient();
+    if (r) {
+      const v = fieldsFor(r)[key];
+      if (v) return v;
+    }
+    return TOKEN_SAMPLES[key] || key;
+  }
+  // Fill the "preview name from" picker with the currently selected recipients.
+  function populateCanvasRecipient() {
+    const sel = $('#canvas-recipient');
+    if (!sel) return;
+    const list = included();
+    const prev = sel.value;
+    sel.innerHTML = list.length
+      ? list
+          .slice(0, 300)
+          .map((r) => `<option value="${r.id}">${escapeHtml(r.name || r.email)}${r.client ? ` · ${escapeHtml(r.client)}` : ''}</option>`)
+          .join('')
+      : '<option value="">—</option>';
+    if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
+    else if (list.length) sel.value = String(list[0].id);
+    state.canvasRecipientId = sel.value ? Number(sel.value) : null;
+  }
+
+  // Merge fields live in the canvas as small non-editable chips that display a
+  // real name, while the stored body keeps {{token}} for per-recipient sending.
+  //   tokenize:  {{first_name}} -> <span class="mm-token" data-token=…>Max</span>
+  //   serialize: chip           -> {{first_name}}
+  function tokenChip(key) {
+    return (
+      `<span class="mm-token" contenteditable="false" data-token="${key}" title="${escapeHtml(t('mm.tooltip'))}">` +
+      `${escapeHtml(sampleFor(key))}</span>`
+    );
+  }
+  function tokenizeForCanvas(html) {
+    return String(html).replace(/\{\{\s*([a-z0-9_]+)\s*\}\}/gi, (m, tok) =>
+      KNOWN_TOKENS.includes(tok.toLowerCase()) ? tokenChip(tok.toLowerCase()) : m
+    );
+  }
+  function serializeCanvas() {
+    const clone = bodyEditor.cloneNode(true);
+    clone.querySelectorAll('.mm-token').forEach((el) =>
+      el.replaceWith(document.createTextNode(`{{${el.dataset.token}}}`))
+    );
+    return clone.innerHTML;
+  }
+  // Refresh chip labels when the recipient list changes (no structural edit,
+  // so it never disturbs what you've typed).
+  function refreshTokenSamples() {
+    if (!bodyEditor) return;
+    bodyEditor.querySelectorAll('.mm-token').forEach((el) => {
+      el.textContent = sampleFor(el.dataset.token);
+    });
+  }
+
+  // Put HTML into the editable canvas (as chips) and mirror the real template
+  // (with {{tokens}}) to the hidden #body field the send pipeline reads.
   function loadCanvas(html) {
-    bodyEditor.innerHTML = html || '';
-    bodyInput.value = bodyEditor.innerHTML;
+    bodyEditor.innerHTML = tokenizeForCanvas(html || '');
+    bodyInput.value = serializeCanvas();
     $('#is-html').checked = true;
+  }
+
+  // The signature used in templates and "Insert signature": the user's edited
+  // one if they saved it, otherwise the built-in default.
+  function getSignature() {
+    return localStorage.getItem('pw_signature') || window.EMAIL_SIGNATURE || '';
   }
 
   function insertIntoInput(el, text) {
@@ -1022,36 +1204,45 @@
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
-  function insertIntoEditable(el, text) {
-    el.focus();
+  // Insert a merge-field chip at the caret in the canvas.
+  function insertTokenChip(key) {
+    bodyEditor.focus();
+    const chip = document.createElement('span');
+    chip.className = 'mm-token';
+    chip.contentEditable = 'false';
+    chip.dataset.token = key;
+    chip.title = t('mm.tooltip');
+    chip.textContent = sampleFor(key);
+    const spacer = document.createTextNode(' ');
     const sel = window.getSelection();
-    if (sel && sel.rangeCount && el.contains(sel.anchorNode)) {
+    if (sel && sel.rangeCount && bodyEditor.contains(sel.anchorNode)) {
       const range = sel.getRangeAt(0);
       range.deleteContents();
-      const node = document.createTextNode(text);
-      range.insertNode(node);
-      range.setStartAfter(node);
+      range.insertNode(chip);
+      chip.after(spacer);
+      range.setStartAfter(spacer);
       range.collapse(true);
       sel.removeAllRanges();
       sel.addRange(range);
     } else {
-      el.appendChild(document.createTextNode(text));
+      bodyEditor.appendChild(chip);
+      bodyEditor.appendChild(spacer);
     }
-    bodyInput.value = el.innerHTML;
+    bodyInput.value = serializeCanvas();
     computeWarnings();
     renderSendSummary();
     saveDraft();
   }
 
-  // Placeholder chips insert into the last-focused field, else the current
-  // editor: the WYSIWYG canvas in template mode, the textarea in individual mode.
+  // Chips: subject and the individual-mode textareas take the literal {{token}}
+  // (plain text fields); the WYSIWYG canvas gets a friendly chip.
   $$('.chip-btn').forEach((button) =>
     button.addEventListener('click', () => {
-      const token = `{{${button.dataset.token}}}`;
+      const key = button.dataset.token;
       const lf = state.lastFocused;
-      if (lf === subjectInput || lf === indSubject || lf === indBody) insertIntoInput(lf, token);
-      else if (state.mode === 'individual') insertIntoInput(indBody, token);
-      else insertIntoEditable(bodyEditor, token);
+      if (lf === subjectInput || lf === indSubject || lf === indBody) insertIntoInput(lf, `{{${key}}}`);
+      else if (state.mode === 'individual') insertIntoInput(indBody, `{{${key}}}`);
+      else insertTokenChip(key);
     })
   );
 
@@ -1066,7 +1257,7 @@
 
   // Typing in the canvas is the source of truth for the HTML body.
   bodyEditor.addEventListener('input', () => {
-    bodyInput.value = bodyEditor.innerHTML;
+    bodyInput.value = serializeCanvas();
     computeWarnings();
     renderSendSummary();
     saveDraft();
@@ -1079,6 +1270,12 @@
     saveDraft();
   });
   $('#preview-for').addEventListener('change', renderPreview);
+
+  // Change which recipient's real name fills the canvas chips.
+  $('#canvas-recipient').addEventListener('change', () => {
+    state.canvasRecipientId = $('#canvas-recipient').value ? Number($('#canvas-recipient').value) : null;
+    refreshTokenSamples();
+  });
 
   /* ── mode switching ────────────────────────────────────────────────────── */
 
@@ -1850,21 +2047,44 @@
       if (!tp) return;
       const lang = window.I18N ? window.I18N.lang : 'de';
       subjectInput.value = tp.subject[lang] || tp.subject.de;
-      loadCanvas(tp.body); // fills the editable canvas + hidden mirror
+      // Wrap the message with the current (possibly edited) signature.
+      loadCanvas(window.EMAIL_WRAP(tp.body, getSignature()));
       renderPreview();
       saveDraft();
       toast(t('toast.tpl_loaded'), 'ok', 6000);
     });
 
     $('#insert-sig').addEventListener('click', () => {
-      const sig = window.EMAIL_SIGNATURE || '';
-      const current = $('#body-editor').innerHTML;
-      const hasText = $('#body-editor').textContent.trim().length > 0;
-      loadCanvas((hasText ? current + '<br>' : '') + sig);
-      $('#body-editor').focus();
-      renderPreview();
+      const hasText = bodyEditor.textContent.trim().length > 0;
+      bodyEditor.insertAdjacentHTML('beforeend', (hasText ? '<br>' : '') + getSignature());
+      $('#is-html').checked = true;
+      bodyInput.value = serializeCanvas();
+      computeWarnings();
+      renderSendSummary();
       saveDraft();
       toast(t('toast.sig_inserted'), 'ok');
+    });
+  })();
+
+  // Signature editor: edit the company signature once; it's saved locally and
+  // used everywhere the signature appears.
+  (function initSignatureEditor() {
+    const ed = $('#sig-editor');
+    if (!ed) return;
+    ed.innerHTML = getSignature();
+    let savedTimer = null;
+    ed.addEventListener('input', () => {
+      localStorage.setItem('pw_signature', ed.innerHTML);
+      $('#sig-saved').textContent = t('sig.saved');
+      clearTimeout(savedTimer);
+      savedTimer = setTimeout(() => {
+        $('#sig-saved').textContent = '';
+      }, 2000);
+    });
+    $('#sig-reset').addEventListener('click', () => {
+      localStorage.removeItem('pw_signature');
+      ed.innerHTML = window.EMAIL_SIGNATURE || '';
+      $('#sig-saved').textContent = t('sig.reset_done');
     });
   })();
 

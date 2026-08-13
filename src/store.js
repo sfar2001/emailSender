@@ -191,6 +191,47 @@ class FileStore {
     return set;
   }
 
+  /** The saved contact (if any) plus every past send to one address. */
+  async getContactHistory(email) {
+    const key = String(email).toLowerCase();
+    const campById = new Map(this.data.campaigns.map((c) => [c.id, c]));
+    const messages = this.data.messages
+      .filter((m) => String(m.email).toLowerCase() === key)
+      .map((m) => ({
+        email: m.email,
+        name: m.name,
+        client: m.client,
+        subject: m.subject || (campById.get(m.campaign_id) || {}).subject || '',
+        status: m.status,
+        sent_at: m.sent_at,
+        bounce_reason: m.bounce_reason,
+      }))
+      .sort((a, b) => (String(a.sent_at || '') < String(b.sent_at || '') ? 1 : -1));
+    const contact = this.data.contacts.find((c) => String(c.email).toLowerCase() === key) || null;
+    return { contact, messages };
+  }
+
+  /** All saved contacts, most-recently-mailed first, with their send counts. */
+  async listContacts(limit = 500) {
+    return [...this.data.contacts]
+      .sort((a, b) => {
+        const la = a.last_sent_at || '';
+        const lb = b.last_sent_at || '';
+        if (la !== lb) return la < lb ? 1 : -1;
+        return (b.times_sent || 0) - (a.times_sent || 0);
+      })
+      .slice(0, limit)
+      .map((c) => ({
+        email: c.email,
+        name: c.name,
+        client: c.client,
+        category: c.category,
+        location: c.location,
+        times_sent: c.times_sent || 0,
+        last_sent_at: c.last_sent_at,
+      }));
+  }
+
   /**
    * Insert or update contacts (the saved leads list). Non-empty fields
    * overwrite; blanks leave the stored value alone. With { sent: true } it also
@@ -502,6 +543,29 @@ class PostgresStore {
       'SELECT lower(email) AS email FROM messages UNION SELECT lower(email) AS email FROM contacts'
     );
     return new Set(rows.map((r) => r.email));
+  }
+
+  async getContactHistory(email) {
+    const { rows: messages } = await this.pool.query(
+      `SELECT m.email, m.name, m.client, COALESCE(NULLIF(m.subject, ''), c.subject) AS subject,
+              m.status, m.sent_at, m.bounce_reason
+         FROM messages m LEFT JOIN campaigns c ON c.id = m.campaign_id
+        WHERE lower(m.email) = lower($1)
+        ORDER BY m.sent_at DESC NULLS LAST, m.updated_at DESC
+        LIMIT 50`,
+      [email]
+    );
+    const { rows: con } = await this.pool.query('SELECT * FROM contacts WHERE lower(email) = lower($1) LIMIT 1', [email]);
+    return { contact: con[0] || null, messages };
+  }
+
+  async listContacts(limit = 500) {
+    const { rows } = await this.pool.query(
+      `SELECT email, name, client, category, location, times_sent, last_sent_at
+         FROM contacts ORDER BY last_sent_at DESC NULLS LAST, times_sent DESC LIMIT $1`,
+      [limit]
+    );
+    return rows;
   }
 
   async upsertContacts(list, opts = {}) {

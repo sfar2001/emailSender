@@ -217,10 +217,10 @@ function composeAddress(t) {
  * results are collected — so a rich category returns fast after just one city.
  *
  * `exclude` is a Set of lowercased emails already in the database; matches are
- * skipped so the results are always ones you don't already have.
+ * kept but flagged (`known: true`) so the operator can decide whether to re-send.
  *
  * @param {{location:string, category:string, emailOnly:boolean, limit:number, exclude:Set<string>}} opts
- * @returns {Promise<{place:string, total:number, withEmail:number, skipped:number, companies:Array}>}
+ * @returns {Promise<{place:string, total:number, withEmail:number, known:number, companies:Array}>}
  */
 async function findCompanies({ location, category, emailOnly = true, limit = 40, exclude }) {
   const cat = CATEGORIES[category] || CATEGORIES.clinic;
@@ -230,7 +230,7 @@ async function findCompanies({ location, category, emailOnly = true, limit = 40,
 
   const seen = new Set();
   const companies = [];
-  let skipped = 0;
+  let known = 0;
 
   for (const area of areas) {
     if (companies.length >= limit) break; // enough — don't query more cities
@@ -265,11 +265,10 @@ async function findCompanies({ location, category, emailOnly = true, limit = 40,
       seen.add(key);
 
       if (emailOnly && !email) continue;
-      // Skip anything already in the database — you only want new contacts.
-      if (email && skip.has(email.toLowerCase())) {
-        skipped += 1;
-        continue;
-      }
+      // Don't hide addresses already in the database — include them but FLAG
+      // them, so the operator can see and consciously decide whether to re-send.
+      const alreadyKnown = Boolean(email) && skip.has(email.toLowerCase());
+      if (alreadyKnown) known += 1;
 
       companies.push({
         name,
@@ -278,6 +277,7 @@ async function findCompanies({ location, category, emailOnly = true, limit = 40,
         phone: pickTag(t, 'phone', 'contact:phone'),
         address: composeAddress(t),
         category,
+        known: alreadyKnown,
       });
       if (companies.length >= limit) break;
     }
@@ -287,7 +287,7 @@ async function findCompanies({ location, category, emailOnly = true, limit = 40,
     place: geo.displayName,
     total: companies.length,
     withEmail: companies.filter((c) => c.email).length,
-    skipped,
+    known,
     companies,
   };
 }

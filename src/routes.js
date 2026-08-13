@@ -568,6 +568,33 @@ function buildRouter() {
     }
   });
 
+  /** All saved contacts with their send counts (the "who have I mailed" table). */
+  router.get('/contacts', requireAuth, async (req, res, next) => {
+    try {
+      const store = await getStore();
+      const limit = Math.min(Math.max(Number((req.query || {}).limit) || 500, 1), 2000);
+      res.json({ contacts: await store.listContacts(limit) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /**
+   * History for one address: the saved contact plus every past send to it, so
+   * you can look an address up, see what it received, and re-add it to send again.
+   */
+  router.get('/contact-history', requireAuth, async (req, res, next) => {
+    try {
+      const email = String((req.query || {}).email || '').trim();
+      if (!isValidEmail(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
+      const store = await getStore();
+      const result = await store.getContactHistory(email);
+      res.json({ email, ...result });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   return router;
 }
 
