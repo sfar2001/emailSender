@@ -1761,12 +1761,52 @@
     sections.forEach((s) => spy.observe(s));
   })();
 
+  /* ── email templates ───────────────────────────────────────────────────── */
+
+  (function initTemplates() {
+    const sel = $('#template-select');
+    if (!sel || !window.EMAIL_TEMPLATES) return;
+
+    function renderTemplateOptions() {
+      const lang = window.I18N ? window.I18N.lang : 'de';
+      sel.innerHTML =
+        `<option value="">${t('tpl.choose')}</option>` +
+        window.EMAIL_TEMPLATES.map(
+          (tp) => `<option value="${escapeHtml(tp.id)}">${escapeHtml(tp.name[lang] || tp.name.de)}</option>`
+        ).join('');
+    }
+    renderTemplateOptions();
+    sel._renderOptions = renderTemplateOptions; // re-labelled on language switch
+
+    sel.addEventListener('change', () => {
+      const tp = window.EMAIL_TEMPLATES.find((x) => x.id === sel.value);
+      if (!tp) return;
+      const lang = window.I18N ? window.I18N.lang : 'de';
+      subjectInput.value = tp.subject[lang] || tp.subject.de;
+      bodyInput.value = tp.body;
+      $('#is-html').checked = true;
+      renderPreview();
+      saveDraft();
+      toast(t('toast.tpl_loaded'), 'ok', 6000);
+    });
+
+    $('#insert-sig').addEventListener('click', () => {
+      const sig = window.EMAIL_SIGNATURE || '';
+      bodyInput.value = (bodyInput.value.trim() ? bodyInput.value.trimEnd() + '\n\n' : '') + sig;
+      $('#is-html').checked = true;
+      renderPreview();
+      saveDraft();
+      toast(t('toast.sig_inserted'), 'ok');
+    });
+  })();
+
   /* ── language ──────────────────────────────────────────────────────────── */
 
   // Re-render the parts of the UI that JS produces (static markup is handled by
   // I18N.applyI18n) so a language switch updates everything, not just labels.
   function retranslateDynamic() {
     try { renderFinderCategoryOptions(); } catch { /* not loaded yet */ }
+    try { const s = $('#template-select'); if (s && s._renderOptions) s._renderOptions(); } catch {}
     if ($('#app').hidden) return;
     try { renderRecipients(); } catch {}
     try { renderPreview(); } catch {}

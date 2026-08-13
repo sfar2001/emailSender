@@ -272,6 +272,12 @@
       </div>
 
       <div id="template-mode">
+      <div class="tpl-picker">
+        <label class="field inline grow"><span data-i18n="tpl.label">Template</span>
+          <select id="template-select"><option value="" data-i18n="tpl.choose">Choose a template…</option></select>
+        </label>
+        <button class="btn ghost" id="insert-sig" type="button" data-i18n="tpl.insert_sig">Insert signature</button>
+      </div>
       <div class="placeholders">
         <span class="muted small" data-i18n="msg.insert">Insert:</span>
         <button class="chip-btn" data-token="name">{{name}}</button>
@@ -372,6 +378,7 @@
      Content-Security-Policy can stay strict script-src 'self'. -->
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="i18n.js"></script>
+<script src="templates.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

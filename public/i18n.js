@@ -179,6 +179,11 @@
       'hist.nothing': 'Nothing sent yet.',
       'hist.open': 'Open',
       'hist.load_fail': 'Could not load history.',
+      'tpl.label': 'Template',
+      'tpl.choose': 'Choose a template…',
+      'tpl.insert_sig': 'Insert signature',
+      'toast.tpl_loaded': 'Template loaded — edit the [bracketed] parts, then check the preview.',
+      'toast.sig_inserted': 'Signature inserted.',
     },
 
     de: {
@@ -348,6 +353,11 @@
       'hist.nothing': 'Noch nichts gesendet.',
       'hist.open': 'Öffnen',
       'hist.load_fail': 'Verlauf konnte nicht geladen werden.',
+      'tpl.label': 'Vorlage',
+      'tpl.choose': 'Vorlage wählen…',
+      'tpl.insert_sig': 'Signatur einfügen',
+      'toast.tpl_loaded': 'Vorlage geladen — die [Klammer-Felder] anpassen, dann die Vorschau prüfen.',
+      'toast.sig_inserted': 'Signatur eingefügt.',
     },
   };
 
