@@ -20,7 +20,12 @@
  */
 
 const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
-const OVERPASS = 'https://overpass-api.de/api/interpreter';
+// Two Overpass mirrors: if the first is busy (429/502/503/504) or slow, the
+// query is retried on the second before giving up.
+const OVERPASS_ENDPOINTS = [
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass-api.de/api/interpreter',
+];
 const USER_AGENT = 'EmailSender/1.0 (personal company finder)';
 
 // Business type -> the OSM tag filters that capture it. Kept small and
@@ -45,6 +50,18 @@ const CATEGORIES = {
 function categoryList() {
   return Object.entries(CATEGORIES).map(([key, v]) => ({ key, label: v.label }));
 }
+
+// Germany's OSM relation id, and bounding boxes [south, west, north, east] for
+// its major metros. A single query that sweeps these boxes covers most of the
+// country's businesses while staying fast — a whole-country Overpass scan gets
+// throttled (502/503) or times out on the public instance.
+const GERMANY_REL = 51477;
+const GERMAN_METROS = [
+  [52.34, 13.09, 52.68, 13.76], // Berlin
+  [53.39, 9.73, 53.74, 10.33], // Hamburg
+  [48.06, 11.36, 48.25, 11.72], // München
+  [50.83, 6.77, 51.09, 7.16], // Köln
+];
 
 /** A caller-facing error that the route turns into a clean HTTP response. */
 function finderError(status, userMessage) {
@@ -89,7 +106,36 @@ async function geocode(location) {
   if (bb.length !== 4 || bb.some((n) => !Number.isFinite(n))) {
     throw finderError(502, 'That location had no usable map area. Try a nearby city.');
   }
-  return { displayName: hit.display_name || location, south: bb[0], north: bb[1], west: bb[2], east: bb[3] };
+  return {
+    displayName: hit.display_name || location,
+    south: bb[0],
+    north: bb[1],
+    west: bb[2],
+    east: bb[3],
+    // osm_type/osm_id let us query the exact administrative area (e.g. all of
+    // Germany) instead of a rough rectangle.
+    osmType: hit.osm_type,
+    osmId: Number(hit.osm_id),
+  };
+}
+
+/** POST an Overpass query, falling through to the next mirror on ANY failure. */
+async function runOverpass(body) {
+  let lastStatus = 0;
+  for (const url of OVERPASS_ENDPOINTS) {
+    let res;
+    try {
+      res = await fetchWithTimeout(url, { method: 'POST', body }, 45_000);
+    } catch {
+      continue; // network error or timeout — try the next mirror
+    }
+    if (res.ok) return res.json().catch(() => ({ elements: [] }));
+    lastStatus = res.status; // any non-OK: remember it and try the next mirror
+  }
+  if ([429, 502, 503, 504].includes(lastStatus)) {
+    throw finderError(503, 'The map data service is busy right now — wait ~20 seconds and try again.');
+  }
+  throw finderError(502, `Company search failed${lastStatus ? ` (${lastStatus})` : ''}. Try again shortly.`);
 }
 
 function pickTag(tags, ...keys) {
@@ -115,25 +161,40 @@ async function findCompanies({ location, category, emailOnly }) {
   const cat = CATEGORIES[category] || CATEGORIES.clinic;
   const geo = await geocode(location);
 
-  // Overpass bbox filter order is (south, west, north, east).
-  const bbox = `(${geo.south},${geo.west},${geo.north},${geo.east})`;
-  const body =
-    `[out:json][timeout:25];(` +
-    cat.filters.map((f) => `nwr${f}${bbox};`).join('') +
-    `);out center tags 150;`;
-
-  let res;
-  try {
-    res = await fetchWithTimeout(OVERPASS, { method: 'POST', body }, 30_000);
-  } catch {
-    throw finderError(502, 'The map data service timed out. Try a smaller area or retry.');
+  // Decide what area(s) to search over.
+  //   - Germany (the country relation): sweep its major metro bboxes in one
+  //     query — reliable where a whole-country scan gets throttled.
+  //   - Any other relation (a state, a city): query that exact area.
+  //   - Anything else: the bounding box. (Overpass bbox order: S,W,N,E.)
+  let prelude = '';
+  let scopes;
+  if (geo.osmType === 'relation' && geo.osmId === GERMANY_REL) {
+    scopes = GERMAN_METROS.map(([s, w, n, e]) => `(${s},${w},${n},${e})`);
+  } else if (geo.osmType === 'relation' && geo.osmId > 0) {
+    prelude = `area(${3600000000 + geo.osmId})->.a;`;
+    scopes = ['(area.a)'];
+  } else {
+    scopes = [`(${geo.south},${geo.west},${geo.north},${geo.east})`];
   }
-  if (res.status === 429 || res.status === 504) {
-    throw finderError(503, 'The map data service is busy right now — wait a few seconds and retry.');
-  }
-  if (!res.ok) throw finderError(502, `Company search failed (${res.status}). Try again shortly.`);
 
-  const data = await res.json().catch(() => ({ elements: [] }));
+  // Build the element filters. When only emailable businesses are wanted, push
+  // the email-existence test INTO the query — that returns just the ones we can
+  // actually contact, far fewer and far faster. `email` and `contact:email` are
+  // distinct OSM keys, so each needs its own pass.
+  const parts = [];
+  for (const scope of scopes) {
+    for (const f of cat.filters) {
+      if (emailOnly) {
+        parts.push(`nwr${f}["email"]${scope};`);
+        parts.push(`nwr${f}["contact:email"]${scope};`);
+      } else {
+        parts.push(`nwr${f}${scope};`);
+      }
+    }
+  }
+  const body = `[out:json][timeout:30];${prelude}(${parts.join('')});out center tags 500;`;
+
+  const data = await runOverpass(body);
   const seen = new Set();
   const companies = [];
 
