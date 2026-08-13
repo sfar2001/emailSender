@@ -595,6 +595,30 @@ function buildRouter() {
     }
   });
 
+  /**
+   * The saved email signature, stored once in the database (meta table) so it
+   * persists across devices and browser clears — no need to re-edit it.
+   */
+  router.get('/signature', requireAuth, async (req, res, next) => {
+    try {
+      const store = await getStore();
+      res.json({ signature: (await store.getMeta('signature')) || '' });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.put('/signature', requireAuth, async (req, res, next) => {
+    try {
+      const signature = String((req.body || {}).signature || '').slice(0, 20000);
+      const store = await getStore();
+      await store.setMeta('signature', signature);
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   return router;
 }
 

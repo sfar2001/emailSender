@@ -121,6 +121,7 @@
     renderRecipients();
     applyMode(); // also renders the preview and the send summary
     loadHistory();
+    loadSignatureFromServer(); // pull the saved signature from the database
   }
 
   $('#login-form').addEventListener('submit', async (event) => {
@@ -1189,10 +1190,29 @@
     $('#is-html').checked = true;
   }
 
-  // The signature used in templates and "Insert signature": the user's edited
-  // one if they saved it, otherwise the built-in default.
+  // The signature used in templates and "Insert signature". Source of truth is
+  // the database (loaded into state.signature on sign-in); localStorage is a
+  // fast cache/offline fallback; the bundled default is the last resort.
   function getSignature() {
-    return localStorage.getItem('pw_signature') || window.EMAIL_SIGNATURE || '';
+    if (state.signature && state.signature.trim()) return state.signature;
+    const cached = localStorage.getItem('pw_signature');
+    if (cached && cached.trim()) return cached;
+    return window.EMAIL_SIGNATURE || '';
+  }
+
+  // Pull the saved signature from the database after sign-in.
+  async function loadSignatureFromServer() {
+    try {
+      const { signature } = await api('/signature');
+      if (signature && signature.trim()) {
+        state.signature = signature;
+        localStorage.setItem('pw_signature', signature);
+        const ed = $('#sig-editor');
+        if (ed) ed.innerHTML = signature;
+      }
+    } catch {
+      /* offline / not authed yet — fall back to cache/default */
+    }
   }
 
   function insertIntoInput(el, text) {
@@ -2072,18 +2092,37 @@
     const ed = $('#sig-editor');
     if (!ed) return;
     ed.innerHTML = getSignature();
-    let savedTimer = null;
+    let saveTimer = null;
+
+    // Debounced save to the database (with a localStorage cache for instant reuse).
     ed.addEventListener('input', () => {
-      localStorage.setItem('pw_signature', ed.innerHTML);
-      $('#sig-saved').textContent = t('sig.saved');
-      clearTimeout(savedTimer);
-      savedTimer = setTimeout(() => {
-        $('#sig-saved').textContent = '';
-      }, 2000);
+      const html = ed.innerHTML;
+      state.signature = html;
+      localStorage.setItem('pw_signature', html);
+      $('#sig-saved').textContent = t('sig.saving');
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(async () => {
+        try {
+          await api('/signature', { method: 'PUT', body: { signature: html } });
+          $('#sig-saved').textContent = t('sig.saved');
+        } catch {
+          $('#sig-saved').textContent = t('sig.save_fail');
+        }
+        setTimeout(() => {
+          $('#sig-saved').textContent = '';
+        }, 2500);
+      }, 700);
     });
-    $('#sig-reset').addEventListener('click', () => {
+
+    $('#sig-reset').addEventListener('click', async () => {
+      state.signature = '';
       localStorage.removeItem('pw_signature');
       ed.innerHTML = window.EMAIL_SIGNATURE || '';
+      try {
+        await api('/signature', { method: 'PUT', body: { signature: '' } });
+      } catch {
+        /* best effort */
+      }
       $('#sig-saved').textContent = t('sig.reset_done');
     });
   })();
