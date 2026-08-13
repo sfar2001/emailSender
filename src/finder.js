@@ -61,6 +61,10 @@ const GERMANY_REL = 51477;
 const GERMAN_METROS = [
   [52.34, 13.09, 52.68, 13.76], // Berlin
   [53.39, 9.73, 53.74, 10.33], // Hamburg
+  [48.06, 11.36, 48.25, 11.72], // München
+  [50.83, 6.77, 51.09, 7.16], // Köln
+  [50.02, 8.47, 50.24, 8.8], // Frankfurt
+  [48.69, 9.04, 48.87, 9.32], // Stuttgart
 ];
 
 /** A caller-facing error that the route turns into a clean HTTP response. */
@@ -145,6 +149,31 @@ async function runOverpass(body) {
   throw finderError(502, `Company search failed${lastStatus ? ` (${lastStatus})` : ''}. Try again shortly.`);
 }
 
+// Memoise geocoding: a chunked search calls findCompanies once per area, and
+// they'd otherwise re-resolve the same place each time and hammer Nominatim.
+const geocodeCache = new Map();
+async function geocodeCached(location) {
+  const key = location.trim().toLowerCase();
+  const hit = geocodeCache.get(key);
+  if (hit) return hit;
+  const geo = await geocode(location);
+  if (geocodeCache.size > 200) geocodeCache.clear(); // crude cap; fine at this scale
+  geocodeCache.set(key, geo);
+  return geo;
+}
+
+/** The searchable areas for a place, in the order results should stream in. */
+function areasFor(geo) {
+  if (geo.osmType === 'relation' && geo.osmId === GERMANY_REL) {
+    return GERMAN_METROS.map(([s, w, n, e]) => ({ prelude: '', scope: `(${s},${w},${n},${e})` }));
+  }
+  if (geo.osmType === 'relation' && geo.osmId > 0) {
+    return [{ prelude: `area(${3600000000 + geo.osmId})->.a;`, scope: '(area.a)' }];
+  }
+  // Overpass bbox order is (south, west, north, east).
+  return [{ prelude: '', scope: `(${geo.south},${geo.west},${geo.north},${geo.east})` }];
+}
+
 function pickTag(tags, ...keys) {
   for (const k of keys) if (tags[k]) return String(tags[k]).trim();
   return '';
@@ -161,45 +190,35 @@ function composeAddress(t) {
 }
 
 /**
- * @param {{location:string, category:string, emailOnly:boolean}} opts
- * @returns {Promise<{place:string, total:number, withEmail:number, companies:Array}>}
+ * Search ONE area (chunk) of a place, so results can stream in progressively.
+ * The caller starts at part 0, reads `parts` from the response, then requests
+ * parts 1..parts-1 and appends. A single city is just one part.
+ *
+ * @param {{location:string, category:string, emailOnly:boolean, part:number}} opts
+ * @returns {Promise<{place:string, part:number, parts:number, total:number, withEmail:number, companies:Array}>}
  */
-async function findCompanies({ location, category, emailOnly }) {
+async function findCompanies({ location, category, emailOnly, part = 0 }) {
   const cat = CATEGORIES[category] || CATEGORIES.clinic;
-  const geo = await geocode(location);
+  const geo = await geocodeCached(location);
 
-  // Decide what area(s) to search over.
-  //   - Germany (the country relation): sweep its major metro bboxes in one
-  //     query — reliable where a whole-country scan gets throttled.
-  //   - Any other relation (a state, a city): query that exact area.
-  //   - Anything else: the bounding box. (Overpass bbox order: S,W,N,E.)
-  let prelude = '';
-  let scopes;
-  if (geo.osmType === 'relation' && geo.osmId === GERMANY_REL) {
-    scopes = GERMAN_METROS.map(([s, w, n, e]) => `(${s},${w},${n},${e})`);
-  } else if (geo.osmType === 'relation' && geo.osmId > 0) {
-    prelude = `area(${3600000000 + geo.osmId})->.a;`;
-    scopes = ['(area.a)'];
-  } else {
-    scopes = [`(${geo.south},${geo.west},${geo.north},${geo.east})`];
-  }
+  const areas = areasFor(geo);
+  const parts = areas.length;
+  const idx = Math.min(Math.max(Number(part) || 0, 0), parts - 1);
+  const area = areas[idx];
 
-  // Build the element filters. When only emailable businesses are wanted, push
-  // the email-existence test INTO the query — that returns just the ones we can
-  // actually contact, far fewer and far faster. `email` and `contact:email` are
+  // Push the email-existence test into the query when only emailable businesses
+  // are wanted — far fewer rows, far faster. `email` and `contact:email` are
   // distinct OSM keys, so each needs its own pass.
-  const parts = [];
-  for (const scope of scopes) {
-    for (const f of cat.filters) {
-      if (emailOnly) {
-        parts.push(`nwr${f}["email"]${scope};`);
-        parts.push(`nwr${f}["contact:email"]${scope};`);
-      } else {
-        parts.push(`nwr${f}${scope};`);
-      }
+  const filters = [];
+  for (const f of cat.filters) {
+    if (emailOnly) {
+      filters.push(`nwr${f}["email"]${area.scope};`);
+      filters.push(`nwr${f}["contact:email"]${area.scope};`);
+    } else {
+      filters.push(`nwr${f}${area.scope};`);
     }
   }
-  const body = `[out:json][timeout:25];${prelude}(${parts.join('')});out center tags 300;`;
+  const body = `[out:json][timeout:25];${area.prelude}(${filters.join('')});out center tags 200;`;
 
   const data = await runOverpass(body);
   const seen = new Set();
@@ -229,7 +248,7 @@ async function findCompanies({ location, category, emailOnly }) {
   const withEmail = companies.filter((c) => c.email).length;
   const filtered = emailOnly ? companies.filter((c) => c.email) : companies;
 
-  return { place: geo.displayName, total: companies.length, withEmail, companies: filtered };
+  return { place: geo.displayName, part: idx, parts, total: companies.length, withEmail, companies: filtered };
 }
 
 module.exports = { findCompanies, categoryList, CATEGORIES };

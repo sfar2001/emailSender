@@ -503,7 +503,7 @@ function buildRouter() {
 
   router.post('/find-companies', requireAuth, async (req, res, next) => {
     try {
-      const { location, category, emailOnly } = req.body || {};
+      const { location, category, emailOnly, part } = req.body || {};
       if (!location || !String(location).trim()) {
         return res.status(400).json({ error: 'A location is required (e.g. "Tunis, Tunisia").' });
       }
@@ -511,6 +511,7 @@ function buildRouter() {
         location: String(location).slice(0, 200),
         category: String(category || 'clinic'),
         emailOnly: Boolean(emailOnly),
+        part: Number(part) || 0,
       });
       res.json(result);
     } catch (err) {

@@ -563,25 +563,74 @@
     if (event.target.open) loadFinderCategories();
   });
 
+  // Merge one streamed chunk into the running result set, de-duplicating and
+  // auto-selecting new emailable rows. Indices are append-only, so selection
+  // (a Set of indices) and the current page stay valid as more arrive.
+  function mergeFinderChunk(companies) {
+    let added = 0;
+    for (const c of companies) {
+      const key = `${(c.name || '').toLowerCase()}|${(c.email || '').toLowerCase()}`;
+      if (state.finderSeen.has(key)) continue;
+      state.finderSeen.add(key);
+      const i = state.finderResults.length;
+      state.finderResults.push(c);
+      if (c.email) state.finderSelected.add(i);
+      added += 1;
+    }
+    return added;
+  }
+
+  // Progressive search: fetch area 0 and show it fast, then append the rest as
+  // they arrive so the table fills while later cities are still loading.
   $('#finder-search').addEventListener('click', async () => {
     const location = $('#finder-location').value.trim();
-    if (!location) return toast('Type a location first, e.g. "Tunis, Tunisia".', 'warn');
+    if (!location) return toast('Type a location first, e.g. "Berlin, Germany".', 'warn');
     const button = $('#finder-search');
+    const category = $('#finder-category').value || 'clinic';
+    const emailOnly = $('#finder-email-only').checked;
+
     button.disabled = true;
-    $('#finder-status').textContent = 'Searching OpenStreetMap…';
+    state.finderResults = [];
+    state.finderSelected = new Set();
+    state.finderSeen = new Set();
+    state.finderPage = 0;
+    $('#finder-body').innerHTML = '';
     $('#finder-results-wrap').hidden = true;
+    $('#finder-pager').hidden = true;
     $('#finder-actions').hidden = true;
+    $('#finder-status').textContent = 'Searching OpenStreetMap…';
+
     try {
-      const r = await api('/find-companies', {
-        method: 'POST',
-        body: {
-          location,
-          category: $('#finder-category').value || 'clinic',
-          emailOnly: $('#finder-email-only').checked,
-        },
-      });
-      state.finderResults = r.companies || [];
-      renderFinderResults(r);
+      let part = 0;
+      let parts = 1;
+      let place = location;
+      do {
+        let r;
+        try {
+          r = await api('/find-companies', { method: 'POST', body: { location, category, emailOnly, part } });
+        } catch (err) {
+          if (part === 0) throw err; // first chunk failed — nothing to show
+          break; // a later chunk failed — keep what we already have
+        }
+        parts = r.parts || 1;
+        place = r.place || place;
+        mergeFinderChunk(r.companies || []);
+
+        if (state.finderResults.length && $('#finder-results-wrap').hidden) {
+          $('#finder-results-wrap').hidden = false;
+          $('#finder-actions').hidden = false;
+        }
+        const more = part < parts - 1;
+        $('#finder-status').innerHTML =
+          `Found <b>${state.finderResults.length}</b> in ${escapeHtml(place)}` +
+          (more ? ` · loading more… (area ${part + 1} of ${parts})` : ' · done.');
+        renderFinderPage();
+        part += 1;
+      } while (part < parts);
+
+      if (!state.finderResults.length) {
+        $('#finder-status').innerHTML = `Nothing found in ${escapeHtml(place)}. Try another type or location.`;
+      }
     } catch (err) {
       $('#finder-status').textContent = '';
       toast(err.message, 'bad', 9000);
@@ -589,28 +638,6 @@
       button.disabled = false;
     }
   });
-
-  function renderFinderResults(r) {
-    const rows = state.finderResults;
-    state.finderPage = 0;
-    // Pre-select every emailable row (usually what you want); trim as needed.
-    // Selection is kept in state, not the DOM, so it survives paging.
-    state.finderSelected = new Set(rows.map((c, i) => (c.email ? i : -1)).filter((i) => i >= 0));
-
-    if (!rows.length) {
-      $('#finder-status').innerHTML = `Nothing found in ${escapeHtml(r.place)}. Try another type or a broader location.`;
-      $('#finder-results-wrap').hidden = true;
-      $('#finder-pager').hidden = true;
-      $('#finder-actions').hidden = true;
-      return;
-    }
-
-    $('#finder-status').innerHTML =
-      `Found <b>${rows.length}</b> in ${escapeHtml(r.place)} · ${r.withEmail} with a public email.`;
-    $('#finder-results-wrap').hidden = false;
-    $('#finder-actions').hidden = false;
-    renderFinderPage();
-  }
 
   // Renders only the current 10-row page from the full result set in state.
   function renderFinderPage() {
