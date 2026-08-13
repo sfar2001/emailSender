@@ -292,6 +292,11 @@ summary:hover { color: var(--accent); }
   background: var(--brand-grad); color: #fff; padding: 1px 7px; border-radius: 999px;
   vertical-align: middle; margin-left: 6px;
 }
+.finder-pager {
+  display: flex; align-items: center; justify-content: center; gap: 14px;
+  padding: 8px 0;
+}
+.finder-pager .small { font-variant-numeric: tabular-nums; }
 
 /* ── tables ─────────────────────────────────────────────────────────────── */
 .table-wrap, .preview-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }

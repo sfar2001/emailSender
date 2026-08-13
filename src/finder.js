@@ -25,6 +25,8 @@ const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
 const OVERPASS_ENDPOINTS = [
   'https://overpass.kumi.systems/api/interpreter',
   'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ];
 const USER_AGENT = 'EmailSender/1.0 (personal company finder)';
 
@@ -59,8 +61,6 @@ const GERMANY_REL = 51477;
 const GERMAN_METROS = [
   [52.34, 13.09, 52.68, 13.76], // Berlin
   [53.39, 9.73, 53.74, 10.33], // Hamburg
-  [48.06, 11.36, 48.25, 11.72], // München
-  [50.83, 6.77, 51.09, 7.16], // Köln
 ];
 
 /** A caller-facing error that the route turns into a clean HTTP response. */
@@ -119,13 +119,20 @@ async function geocode(location) {
   };
 }
 
-/** POST an Overpass query, falling through to the next mirror on ANY failure. */
+/**
+ * POST an Overpass query, falling through to the next mirror on ANY failure —
+ * but under a hard overall time budget so a couple of slow mirrors can't stack
+ * into a request that outlives the host's function timeout.
+ */
 async function runOverpass(body) {
+  const deadline = Date.now() + 48_000; // keeps the whole call well under 60s
   let lastStatus = 0;
   for (const url of OVERPASS_ENDPOINTS) {
+    const remaining = deadline - Date.now();
+    if (remaining < 6000) break; // not enough time left for a fresh attempt
     let res;
     try {
-      res = await fetchWithTimeout(url, { method: 'POST', body }, 45_000);
+      res = await fetchWithTimeout(url, { method: 'POST', body }, Math.min(24_000, remaining));
     } catch {
       continue; // network error or timeout — try the next mirror
     }
@@ -192,7 +199,7 @@ async function findCompanies({ location, category, emailOnly }) {
       }
     }
   }
-  const body = `[out:json][timeout:30];${prelude}(${parts.join('')});out center tags 500;`;
+  const body = `[out:json][timeout:25];${prelude}(${parts.join('')});out center tags 300;`;
 
   const data = await runOverpass(body);
   const seen = new Set();

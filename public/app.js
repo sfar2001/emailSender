@@ -540,7 +540,10 @@
   /* ── company finder (OpenStreetMap) ─────────────────────────────────────── */
 
   let finderCategoriesLoaded = false;
+  const FINDER_PAGE_SIZE = 10;
   state.finderResults = [];
+  state.finderSelected = new Set(); // indices selected, tracked across pages
+  state.finderPage = 0;
 
   async function loadFinderCategories() {
     if (finderCategoriesLoaded) return;
@@ -589,18 +592,38 @@
 
   function renderFinderResults(r) {
     const rows = state.finderResults;
-    $('#finder-status').innerHTML = rows.length
-      ? `Found <b>${rows.length}</b> in ${escapeHtml(r.place)} · ${r.withEmail} with a public email.`
-      : `Nothing found in ${escapeHtml(r.place)}. Try another type or a broader location.`;
+    state.finderPage = 0;
+    // Pre-select every emailable row (usually what you want); trim as needed.
+    // Selection is kept in state, not the DOM, so it survives paging.
+    state.finderSelected = new Set(rows.map((c, i) => (c.email ? i : -1)).filter((i) => i >= 0));
 
     if (!rows.length) {
+      $('#finder-status').innerHTML = `Nothing found in ${escapeHtml(r.place)}. Try another type or a broader location.`;
       $('#finder-results-wrap').hidden = true;
+      $('#finder-pager').hidden = true;
       $('#finder-actions').hidden = true;
       return;
     }
 
-    $('#finder-body').innerHTML = rows
-      .map((c, i) => {
+    $('#finder-status').innerHTML =
+      `Found <b>${rows.length}</b> in ${escapeHtml(r.place)} · ${r.withEmail} with a public email.`;
+    $('#finder-results-wrap').hidden = false;
+    $('#finder-actions').hidden = false;
+    renderFinderPage();
+  }
+
+  // Renders only the current 10-row page from the full result set in state.
+  function renderFinderPage() {
+    const all = state.finderResults;
+    const pageCount = Math.max(1, Math.ceil(all.length / FINDER_PAGE_SIZE));
+    if (state.finderPage >= pageCount) state.finderPage = pageCount - 1;
+    if (state.finderPage < 0) state.finderPage = 0;
+    const start = state.finderPage * FINDER_PAGE_SIZE;
+    const slice = all.slice(start, start + FINDER_PAGE_SIZE);
+
+    $('#finder-body').innerHTML = slice
+      .map((c, j) => {
+        const i = start + j;
         const hasEmail = Boolean(c.email);
         // Only linkify real http(s) URLs — never render an untrusted href scheme.
         const safeSite = /^https?:\/\//i.test(c.website || '') ? c.website : '';
@@ -609,8 +632,9 @@
           : c.website
             ? escapeHtml(c.website)
             : '<span class="muted">—</span>';
+        const checked = state.finderSelected.has(i) ? 'checked' : '';
         return `<tr data-i="${i}">
-          <td class="ck"><input type="checkbox" data-finder-check ${hasEmail ? 'checked' : 'disabled'} aria-label="Select ${escapeHtml(c.name)}"></td>
+          <td class="ck"><input type="checkbox" data-finder-check ${checked} ${hasEmail ? '' : 'disabled'} aria-label="Select ${escapeHtml(c.name)}"></td>
           <td>${escapeHtml(c.name)}</td>
           <td class="${hasEmail ? '' : 'no-email'}">${hasEmail ? escapeHtml(c.email) : 'no public email'}</td>
           <td>${siteCell}</td>
@@ -620,39 +644,64 @@
       })
       .join('');
 
-    $('#finder-results-wrap').hidden = false;
-    $('#finder-actions').hidden = false;
+    $('#finder-pager').hidden = all.length <= FINDER_PAGE_SIZE;
+    $('#finder-page-label').textContent =
+      `${start + 1}–${Math.min(start + FINDER_PAGE_SIZE, all.length)} of ${all.length} · page ${state.finderPage + 1}/${pageCount}`;
+    $('#finder-prev').disabled = state.finderPage === 0;
+    $('#finder-next').disabled = state.finderPage >= pageCount - 1;
+
+    // Header checkbox reflects whether all emailable rows on THIS page are ticked.
+    const pageEmailIdx = slice.map((c, j) => (c.email ? start + j : -1)).filter((i) => i >= 0);
+    $('#finder-head-check').checked =
+      pageEmailIdx.length > 0 && pageEmailIdx.every((i) => state.finderSelected.has(i));
+
     updateFinderSummary();
   }
 
   function updateFinderSummary() {
-    const checked = $$('#finder-body input[data-finder-check]:checked').length;
-    $('#finder-summary').textContent = checked ? `${checked} selected` : 'tick the companies to add';
-    $('#finder-add').disabled = checked === 0;
+    const n = state.finderSelected ? state.finderSelected.size : 0;
+    $('#finder-summary').textContent = n ? `${n} selected (all pages)` : 'tick the companies to add';
+    $('#finder-add').disabled = n === 0;
   }
 
   $('#finder-body').addEventListener('change', (event) => {
-    if (event.target.matches('input[data-finder-check]')) updateFinderSummary();
-  });
-
-  $('#finder-head-check').addEventListener('change', (event) => {
-    $$('#finder-body input[data-finder-check]:not(:disabled)').forEach((cb) => {
-      cb.checked = event.target.checked;
-    });
+    const cb = event.target;
+    if (!cb.matches('input[data-finder-check]')) return;
+    const i = Number(cb.closest('tr').dataset.i);
+    if (cb.checked) state.finderSelected.add(i);
+    else state.finderSelected.delete(i);
     updateFinderSummary();
   });
 
-  // Only companies with an email are addable; the company name becomes the
+  // Header checkbox toggles every emailable row on the current page.
+  $('#finder-head-check').addEventListener('change', (event) => {
+    const start = state.finderPage * FINDER_PAGE_SIZE;
+    state.finderResults.slice(start, start + FINDER_PAGE_SIZE).forEach((c, j) => {
+      if (!c.email) return;
+      const i = start + j;
+      if (event.target.checked) state.finderSelected.add(i);
+      else state.finderSelected.delete(i);
+    });
+    renderFinderPage();
+  });
+
+  $('#finder-prev').addEventListener('click', () => {
+    state.finderPage -= 1;
+    renderFinderPage();
+  });
+  $('#finder-next').addEventListener('click', () => {
+    state.finderPage += 1;
+    renderFinderPage();
+  });
+
+  // Adds every selected row across all pages; the company name becomes the
   // client, and you can fill a contact name later in the recipients table.
   $('#finder-add').addEventListener('click', () => {
     const picked = [];
-    $$('#finder-body tr').forEach((tr) => {
-      const cb = tr.querySelector('input[data-finder-check]');
-      if (cb && cb.checked && !cb.disabled) {
-        const c = state.finderResults[Number(tr.dataset.i)];
-        if (c && c.email) picked.push({ name: '', email: c.email, client: c.name });
-      }
-    });
+    for (const i of state.finderSelected) {
+      const c = state.finderResults[i];
+      if (c && c.email) picked.push({ name: '', email: c.email, client: c.name });
+    }
     if (!picked.length) return toast('Tick at least one company that has an email.', 'warn');
     const added = addRecipients(picked);
     toast(
